@@ -4,12 +4,11 @@ version = "8.0.0"
 description = "One ComfyUI workflow for MiniMax H3 FL2VA / REF2VA long films."
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
-
 dependencies = ["imageio-ffmpeg", "filelock>=3"]
 
 [project.urls]
 Repository = "https://github.com/AIBOB1199/ComfyUI-H3-LongForge-NodePack"
 
 [tool.comfy]
-# PublisherId = "YOUR_COMFY_REGISTRY_PUBLISHER_ID"
+PublisherId = "aibob"
 DisplayName = "H3 LongForge"
