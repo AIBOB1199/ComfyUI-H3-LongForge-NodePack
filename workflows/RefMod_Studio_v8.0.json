@@ -1,0 +1,1164 @@
+{
+  "id": "515c5094-e7a2-465a-ac8f-ae04492c24bf",
+  "revision": 0,
+  "last_node_id": 30,
+  "last_link_id": 7,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "LongForgeMediaLoader",
+      "pos": [
+        0,
+        0
+      ],
+      "size": [
+        500,
+        540
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "Media list",
+          "name": "media_state",
+          "type": "STRING",
+          "widget": {
+            "name": "media_state"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "label": "References",
+          "name": "References",
+          "type": "H3_REFS",
+          "slot_index": 0,
+          "links": [
+            1
+          ]
+        }
+      ],
+      "title": "01 · Source Media",
+      "properties": {
+        "Node name for S&R": "LongForgeMediaLoader",
+        "longforge_ui": true
+      },
+      "widgets_values": [
+        "[]"
+      ],
+      "widgets_values_named": {
+        "media_state": "[]"
+      },
+      "color": "#3e5864",
+      "bgcolor": "#1a252c",
+      "boxcolor": "#3e5864"
+    },
+    {
+      "id": 2,
+      "type": "VAELoader",
+      "pos": [
+        0,
+        610
+      ],
+      "size": [
+        500,
+        90
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "VAE",
+          "name": "vae_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "vae_name"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "label": "VAE",
+          "name": "VAE",
+          "type": "VAE",
+          "slot_index": 0,
+          "links": [
+            2
+          ]
+        }
+      ],
+      "title": "02 · H3 Video VAE",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.39.2",
+        "Node name for S&R": "VAELoader",
+        "longforge_ui": true
+      },
+      "widgets_values": [
+        "SELECT YOUR VIDEO VAE"
+      ],
+      "widgets_values_named": {
+        "vae_name": "SELECT YOUR VIDEO VAE"
+      }
+    },
+    {
+      "id": 5,
+      "type": "VAELoader",
+      "pos": [
+        0,
+        770
+      ],
+      "size": [
+        500,
+        90
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "VAE",
+          "name": "vae_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "vae_name"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "label": "VAE",
+          "name": "VAE",
+          "type": "VAE",
+          "slot_index": 0,
+          "links": [
+            3
+          ]
+        }
+      ],
+      "title": "03 · H3 Audio VAE",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.39.2",
+        "Node name for S&R": "VAELoader",
+        "longforge_ui": true
+      },
+      "widgets_values": [
+        "SELECT YOUR AUDIO VAE"
+      ],
+      "widgets_values_named": {
+        "vae_name": "SELECT YOUR AUDIO VAE"
+      }
+    },
+    {
+      "id": 3,
+      "type": "LongForgeRefModCreate",
+      "pos": [
+        570,
+        0
+      ],
+      "size": [
+        620,
+        692
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "Video VAE",
+          "name": "video_vae",
+          "shape": 7,
+          "type": "VAE",
+          "link": 2
+        },
+        {
+          "label": "Audio VAE",
+          "name": "audio_vae",
+          "shape": 7,
+          "type": "VAE",
+          "link": 3
+        },
+        {
+          "label": "Images",
+          "name": "images",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "label": "Audio",
+          "name": "audio",
+          "shape": 7,
+          "type": "AUDIO",
+          "link": null
+        },
+        {
+          "label": "Mask",
+          "name": "mask",
+          "shape": 7,
+          "type": "MASK",
+          "link": null
+        },
+        {
+          "label": "Source bundle",
+          "name": "reference_bundle",
+          "shape": 7,
+          "type": "H3_REFS",
+          "link": 1
+        },
+        {
+          "label": "Folder refs",
+          "name": "folder_refs",
+          "shape": 7,
+          "type": "H3_REF_LIST",
+          "link": null
+        },
+        {
+          "label": "Mask list",
+          "name": "mask_list",
+          "shape": 7,
+          "type": "H3_MASK_LIST",
+          "link": null
+        },
+        {
+          "label": "Selected",
+          "name": "selected_refmods",
+          "shape": 7,
+          "type": "LONGFORGE_REFMODS",
+          "link": 4
+        },
+        {
+          "label": "RefMod bundle",
+          "name": "mods",
+          "shape": 7,
+          "type": "H3_REF_MODS",
+          "link": null
+        },
+        {
+          "label": "Run Studio action",
+          "name": "enabled",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "enabled"
+          },
+          "link": null
+        },
+        {
+          "label": "File name",
+          "name": "name",
+          "type": "STRING",
+          "widget": {
+            "name": "name"
+          },
+          "link": null
+        },
+        {
+          "label": "Source kind",
+          "name": "kind",
+          "type": "COMBO",
+          "widget": {
+            "name": "kind"
+          },
+          "link": null
+        },
+        {
+          "label": "Mode",
+          "name": "mode",
+          "type": "COMBO",
+          "widget": {
+            "name": "mode"
+          },
+          "link": null
+        },
+        {
+          "label": "Max edge (px)",
+          "name": "max_edge",
+          "type": "INT",
+          "widget": {
+            "name": "max_edge"
+          },
+          "link": null
+        },
+        {
+          "label": "Frame limit",
+          "name": "max_frames",
+          "type": "INT",
+          "widget": {
+            "name": "max_frames"
+          },
+          "link": null
+        },
+        {
+          "label": "Duration limit (s)",
+          "name": "max_seconds",
+          "type": "FLOAT",
+          "widget": {
+            "name": "max_seconds"
+          },
+          "link": null
+        },
+        {
+          "label": "Pool height",
+          "name": "pool_size",
+          "type": "INT",
+          "widget": {
+            "name": "pool_size"
+          },
+          "link": null
+        },
+        {
+          "label": "Latent frames",
+          "name": "latent_frames",
+          "type": "INT",
+          "widget": {
+            "name": "latent_frames"
+          },
+          "link": null
+        },
+        {
+          "label": "Total token budget",
+          "name": "max_total_tokens",
+          "type": "INT",
+          "widget": {
+            "name": "max_total_tokens"
+          },
+          "link": null
+        },
+        {
+          "label": "Description",
+          "name": "description",
+          "type": "STRING",
+          "widget": {
+            "name": "description"
+          },
+          "link": null
+        },
+        {
+          "label": "Operation",
+          "name": "operation",
+          "type": "COMBO",
+          "widget": {
+            "name": "operation"
+          },
+          "link": null
+        },
+        {
+          "label": "Layout",
+          "name": "layout",
+          "type": "COMBO",
+          "widget": {
+            "name": "layout"
+          },
+          "link": null
+        },
+        {
+          "label": "Refinement steps",
+          "name": "refinement_steps",
+          "type": "INT",
+          "widget": {
+            "name": "refinement_steps"
+          },
+          "link": null
+        },
+        {
+          "label": "Background weight",
+          "name": "background_retention",
+          "type": "FLOAT",
+          "widget": {
+            "name": "background_retention"
+          },
+          "link": null
+        },
+        {
+          "label": "Motion differences",
+          "name": "motion_only",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "motion_only"
+          },
+          "link": null
+        },
+        {
+          "label": "Multiplier",
+          "name": "multiplier",
+          "type": "INT",
+          "widget": {
+            "name": "multiplier"
+          },
+          "link": null
+        },
+        {
+          "label": "Budget policy",
+          "name": "budget_policy",
+          "type": "COMBO",
+          "widget": {
+            "name": "budget_policy"
+          },
+          "link": null
+        },
+        {
+          "label": "Resize basis",
+          "name": "resize_basis",
+          "type": "COMBO",
+          "widget": {
+            "name": "resize_basis"
+          },
+          "link": null
+        },
+        {
+          "label": "Subfolder",
+          "name": "subfolder",
+          "type": "STRING",
+          "widget": {
+            "name": "subfolder"
+          },
+          "link": null
+        },
+        {
+          "label": "Overwrite",
+          "name": "overwrite",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "overwrite"
+          },
+          "link": null
+        },
+        {
+          "label": "Save layout",
+          "name": "save_layout",
+          "type": "COMBO",
+          "widget": {
+            "name": "save_layout"
+          },
+          "link": null
+        },
+        {
+          "label": "Concept type",
+          "name": "concept_type",
+          "type": "COMBO",
+          "widget": {
+            "name": "concept_type"
+          },
+          "link": null
+        },
+        {
+          "label": "Preset",
+          "name": "preset",
+          "type": "COMBO",
+          "widget": {
+            "name": "preset"
+          },
+          "link": null
+        },
+        {
+          "label": "Pool width",
+          "name": "pool_width",
+          "type": "INT",
+          "widget": {
+            "name": "pool_width"
+          },
+          "link": null
+        },
+        {
+          "label": "Preview",
+          "name": "preview",
+          "type": "COMBO",
+          "widget": {
+            "name": "preview"
+          },
+          "link": null
+        },
+        {
+          "label": "Member index",
+          "name": "preview_index",
+          "type": "INT",
+          "widget": {
+            "name": "preview_index"
+          },
+          "link": null
+        },
+        {
+          "label": "Preview strength",
+          "name": "preview_strength",
+          "type": "FLOAT",
+          "widget": {
+            "name": "preview_strength"
+          },
+          "link": null
+        },
+        {
+          "label": "Visual preview",
+          "name": "visual_preview",
+          "type": "COMBO",
+          "widget": {
+            "name": "visual_preview"
+          },
+          "link": null
+        },
+        {
+          "label": "Configuration",
+          "name": "advanced_settings",
+          "type": "STRING",
+          "widget": {
+            "name": "advanced_settings"
+          },
+          "link": null
+        },
+        {
+          "label": "Curve preset",
+          "name": "save_curve_preset",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "save_curve_preset"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "label": "RefMod file",
+          "name": "RefMod file",
+          "type": "STRING",
+          "slot_index": 0,
+          "links": null
+        },
+        {
+          "label": "Report",
+          "name": "Report",
+          "type": "STRING",
+          "slot_index": 1,
+          "links": [
+            5
+          ]
+        },
+        {
+          "label": "RefMod bundle",
+          "name": "RefMod bundle",
+          "type": "H3_REF_MODS",
+          "slot_index": 2,
+          "links": null
+        },
+        {
+          "label": "Image preview",
+          "name": "Image preview",
+          "type": "IMAGE",
+          "slot_index": 3,
+          "links": [
+            6
+          ]
+        },
+        {
+          "label": "Audio preview",
+          "name": "Audio preview",
+          "type": "AUDIO",
+          "slot_index": 4,
+          "links": [
+            7
+          ]
+        }
+      ],
+      "title": "04 · RefMod Studio · v7.9",
+      "properties": {
+        "Node name for S&R": "LongForgeRefModCreate",
+        "longforge_ui": true
+      },
+      "widgets_values": [
+        false,
+        "reference_01",
+        "IMAGES",
+        "FULL",
+        768,
+        73,
+        10,
+        16,
+        7,
+        32768,
+        "",
+        "CREATE",
+        "INDEPENDENT",
+        0,
+        0,
+        false,
+        1,
+        "ERROR",
+        "LONG EDGE",
+        "longforge",
+        false,
+        "BUNDLE",
+        "generic",
+        "manual",
+        0,
+        "off",
+        0,
+        0.5,
+        "first_frame",
+        "{}",
+        false
+      ],
+      "widgets_values_named": {
+        "enabled": false,
+        "name": "reference_01",
+        "kind": "IMAGES",
+        "mode": "FULL",
+        "max_edge": 768,
+        "max_frames": 73,
+        "max_seconds": 10,
+        "pool_size": 16,
+        "latent_frames": 7,
+        "max_total_tokens": 32768,
+        "description": "",
+        "operation": "CREATE",
+        "layout": "INDEPENDENT",
+        "refinement_steps": 0,
+        "background_retention": 0,
+        "motion_only": false,
+        "multiplier": 1,
+        "budget_policy": "ERROR",
+        "resize_basis": "LONG EDGE",
+        "subfolder": "longforge",
+        "overwrite": false,
+        "save_layout": "BUNDLE",
+        "concept_type": "generic",
+        "preset": "manual",
+        "pool_width": 0,
+        "preview": "off",
+        "preview_index": 0,
+        "preview_strength": 0.5,
+        "visual_preview": "first_frame",
+        "advanced_settings": "{}",
+        "save_curve_preset": false
+      },
+      "color": "#63536f",
+      "bgcolor": "#241e2b",
+      "boxcolor": "#63536f"
+    },
+    {
+      "id": 14,
+      "type": "LongForgeRefMods",
+      "pos": [
+        1260,
+        0
+      ],
+      "size": [
+        560,
+        270
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "Enabled",
+          "name": "enabled",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "enabled"
+          },
+          "link": null
+        },
+        {
+          "label": "RefMod list",
+          "name": "library_state",
+          "type": "STRING",
+          "widget": {
+            "name": "library_state"
+          },
+          "link": null
+        },
+        {
+          "label": "Policy",
+          "name": "policy",
+          "type": "COMBO",
+          "widget": {
+            "name": "policy"
+          },
+          "link": null
+        },
+        {
+          "label": "Total token budget",
+          "name": "max_total_tokens",
+          "type": "INT",
+          "widget": {
+            "name": "max_total_tokens"
+          },
+          "link": null
+        },
+        {
+          "label": "Ref FPS",
+          "name": "reference_fps",
+          "type": "FLOAT",
+          "widget": {
+            "name": "reference_fps"
+          },
+          "link": null
+        },
+        {
+          "label": "Configuration",
+          "name": "advanced_settings",
+          "type": "STRING",
+          "widget": {
+            "name": "advanced_settings"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "label": "RefMod",
+          "name": "RefMod",
+          "type": "LONGFORGE_REFMODS",
+          "slot_index": 0,
+          "links": [
+            4
+          ]
+        }
+      ],
+      "title": "05 · Saved RefMods",
+      "properties": {
+        "Node name for S&R": "LongForgeRefMods",
+        "longforge_ui": true
+      },
+      "widgets_values": [
+        false,
+        "[]",
+        "EVERY SCENE",
+        32768,
+        24,
+        "{}"
+      ],
+      "widgets_values_named": {
+        "enabled": false,
+        "library_state": "[]",
+        "policy": "EVERY SCENE",
+        "max_total_tokens": 32768,
+        "reference_fps": 24,
+        "advanced_settings": "{}"
+      },
+      "color": "#63536f",
+      "bgcolor": "#241e2b",
+      "boxcolor": "#63536f"
+    },
+    {
+      "id": 15,
+      "type": "LongForgeH3RefModFolderLoader",
+      "pos": [
+        0,
+        930
+      ],
+      "size": [
+        500,
+        180
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "Folder",
+          "name": "folder",
+          "type": "STRING",
+          "widget": {
+            "name": "folder"
+          },
+          "link": null
+        },
+        {
+          "label": "Item limit",
+          "name": "max_items",
+          "type": "INT",
+          "widget": {
+            "name": "max_items"
+          },
+          "link": null
+        },
+        {
+          "label": "Frame limit",
+          "name": "max_frames",
+          "type": "INT",
+          "widget": {
+            "name": "max_frames"
+          },
+          "link": null
+        },
+        {
+          "label": "Max edge (px)",
+          "name": "max_edge",
+          "type": "INT",
+          "widget": {
+            "name": "max_edge"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "label": "References",
+          "name": "References",
+          "type": "H3_REF_LIST",
+          "slot_index": 0,
+          "links": null
+        },
+        {
+          "label": "Count",
+          "name": "Count",
+          "type": "INT",
+          "slot_index": 1,
+          "links": null
+        }
+      ],
+      "title": "06 · Folder Sources",
+      "properties": {
+        "Node name for S&R": "LongForgeH3RefModFolderLoader",
+        "longforge_ui": true
+      },
+      "widgets_values": [
+        "",
+        32,
+        73,
+        768
+      ],
+      "widgets_values_named": {
+        "folder": "",
+        "max_items": 32,
+        "max_frames": 73,
+        "max_edge": 768
+      }
+    },
+    {
+      "id": 16,
+      "type": "PreviewAny",
+      "pos": [
+        1260,
+        500
+      ],
+      "size": [
+        560,
+        240
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "Source",
+          "name": "source",
+          "type": "*",
+          "link": 5
+        }
+      ],
+      "outputs": [
+        {
+          "label": "STRING",
+          "name": "STRING",
+          "type": "STRING",
+          "slot_index": 0,
+          "links": null
+        }
+      ],
+      "title": "07 · Report",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.39.2",
+        "Node name for S&R": "PreviewAny",
+        "longforge_ui": true
+      },
+      "widgets_values": [],
+      "widgets_values_named": {}
+    },
+    {
+      "id": 17,
+      "type": "PreviewImage",
+      "pos": [
+        1260,
+        810
+      ],
+      "size": [
+        560,
+        300
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "Images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 6
+        }
+      ],
+      "outputs": [
+        {
+          "label": "Images",
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
+      ],
+      "title": "08 · Image & Curves",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.39.2",
+        "Node name for S&R": "PreviewImage",
+        "longforge_ui": true
+      }
+    },
+    {
+      "id": 18,
+      "type": "PreviewAudio",
+      "pos": [
+        0,
+        1180
+      ],
+      "size": [
+        500,
+        120
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "Audio",
+          "name": "audio",
+          "type": "AUDIO",
+          "link": 7
+        },
+        {
+          "label": "audioUI",
+          "name": "audioUI",
+          "type": "AUDIO_UI",
+          "widget": {
+            "name": "audioUI"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "label": "Audio",
+          "name": "audio",
+          "type": "AUDIO",
+          "slot_index": 0,
+          "links": null
+        }
+      ],
+      "title": "09 · Audio Preview",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.39.2",
+        "Node name for S&R": "PreviewAudio",
+        "longforge_ui": true
+      },
+      "widgets_values": [],
+      "widgets_values_named": {}
+    },
+    {
+      "id": 28,
+      "type": "MarkdownNote",
+      "pos": [
+        -1900,
+        0
+      ],
+      "size": [
+        900,
+        950
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "RU · Инструкция",
+      "properties": {
+        "Node name for S&R": "MarkdownNote",
+        "longforge_guide": true
+      },
+      "widgets_values": [
+        "# RU · Создание RefMod\n\n1. Добавьте исходные фото, видео или аудио в **01 · Source Media** (Медиа). Порядок включённых источников определяет порядок референсов.\n2. Выберите H3 Video VAE и Audio VAE в 02–03. Веса в архив не входят. Установите зависимости нодпака через Python ComfyUI.\n3. В **04 · RefMod Studio** выберите **CREATE** и тип **IMAGES / VIDEO / AUDIO / MIXED**. Задайте имя файла; не используйте имя существующего файла без намеренной перезаписи.\n4. Для визуальных источников: **FULL** хранит VAE-латент; **COMPRESSED** уменьшает детали и токены. Refinement уменьшает ошибку реконструкции сжатого латента, а не обучает H3.\n5. **INDEPENDENT** сохраняет отдельные members. **STACK** объединяет по времени. **MERGE** создаёт общий сжатый референс и требует COMPRESSED; внешность, позы и фоны могут смешиваться.\n6. Включите **Run Studio action** (Запуск Studio) и нажмите Run. После выполнения выключите переключатель.\n\nОдин `.safetensors` может содержать несколько отдельных фото, видео и аудиореференсов, до 256 members до runtime-копий. Ориентируйтесь на реальный отчёт токенов и память.\n\nЧёрное **64 × 64** после CREATE — служебная заглушка. Просмотр: **INSPECT → stored → preview_index**. FULL не хранит исходные пиксели без потерь; RefMod не является LoRA и не гарантирует личность или голос.\n\n# RU · Подготовка, маски и сохранение\n\n- **max_edge / resize_basis** задают длинную или короткую сторону подготовки с учётом требований H3 VAE. FULL также зависит от выбранного разрешения.\n- **max_frames** ограничивает исходное видео. Число исходных кадров и временная длина VAE-латента — разные величины. **max_seconds** ограничивает аудио.\n- В COMPRESSED пространственную сетку задают **pool_size / pool_width**, временную длину — **latent_frames**. Большая сетка сохраняет больше деталей и требует больше токенов.\n- **max_total_tokens = 0** отключает бюджет, но не ограничения формата, памяти и модели. **budget_policy** выбирает сокращение или ошибку при превышении.\n- **mask / mask_list:** белое сохраняет детали; чёрное ослабляет область размытием. Одна маска применяется ко всем; пакет масок должен совпадать с порядком и числом референсов. **background_retention** задаёт вес фона.\n- **motion_only** кодирует разности видеокадров. Это не передача исключительно движения: внешность, контуры и свет могут сохраняться.\n\nСохранение обычно: `ComfyUI/models/refmods/longforge/`. Папка создаётся при записи; зарегистрированные пути refmods и subfolder могут менять место. **overwrite** по умолчанию выключен.\n\n**06 · Folder Sources** (Папка) необязательна: загрузка нескольких файлов с ограничениями количества, кадров и размера. description и concept_type — метаданные; сами не меняют conditioning. Сохраните отчёт для оценки токенов.\n\n# RU · Просмотр и работа с файлами\n\nВ **05 · Saved RefMods** (Библиотека RefMod) включите RefMod, обновите список и добавьте файл. Подключённый пакет используется выбранным действием 04.\n\n- **INSPECT:** `stored` показывает сохранённый member. **preview_index** начинается с **0** и выбирает один member, а не весь файл. **first_frame** — первый кадр, **full_video** — все латентные кадры с большей нагрузкой на память. Аудиопревью — первые две секунды.\n- **compare_strength** сравнивает сохранённый и ослабленный вариант. Сила не возвращает детали, потерянные при сжатии.\n- **REPACK:** перепаковывает выбранные референсы без повторного VAE-кодирования источников. Новый файл сохраняется под заданным именем и layout.\n- **FIX CONFIG:** записывает настройки в метаданные файлов. Сохранённые латенты не изменяются. После изменения файла обновите библиотеку.\n- **CURVE GRAPH:** строит график текущей кривой. Для PNG-пресета задайте имя в **File name (name)** и включите **Curve preset (save_curve_preset)**. Выключено — только просмотр.\n\nКадровые кривые действуют внутри референса, кривые шагов — во время денойзинга. Они не задают секунды появления персонажа в фильме. Пресеты кривых: `models/refmods/graph_presets/`. Обновление списка после добавления файлов может требовать перезапуска.\n\nИзображение/график — выход 08, аудио — 09, сведения и токены — 07. Для каждого действия включите Run Studio action перед Run и выключите после.\n\n# RU · Использование в фильме\n\n1. Откройте **H3_LongForge_FL2VA_REF2VA_v8.0.json** и выберите **REF2VA** с соответствующей H3-моделью.\n2. В **17 · RefMod Library** (Библиотека RefMod) включите референсы, обновите список и добавьте файл. Задайте уникальное имя, например `hero`.\n3. В карточке сцены нажмите **Check mapping** (Проверить соответствие).\n4. `{refmod:hero}` выбирает members файла, `{refmod:hero_1}`… — отдельные выбранные members. Один файл может хранить несколько ракурсов: имя не объединяет их в один тензор.\n5. Для сцены: **INHERIT** — библиотека, **OFF** — без RefMod, **CUSTOM** — отдельный набор. Политика обычных медиа независима.\n\nИсходные медиа повторно VAE-кодировать не требуется. Визуальные RefMod могут декодироваться для vision/text conditioning H3. Загрузка Video VAE сама по себе не означает повторное кодирование источника.\n\nСила, компоненты и копии влияют на conditioning; меньшая сила не сокращает токены. Много референсов может замедлить генерацию или превысить память. Начинайте с небольшого подходящего набора.\n\nRefMod-инструменты адаптированы из [ComfyUI-MiniMaxH3Mod](https://github.com/Luisacaotica/ComfyUI-MiniMaxH3Mod) от **Luisa / Luisacaotica**. Credits и лицензии включены в нодпак.\n\n**Bridge фильма и Continuum RefMod Bridge — разные функции.** В основном workflow Bridge создаёт новую сцену между сохранёнными сценами. Continuum RefMod Bridge только подключает референсы к MODEL и сцену не вставляет. В новом фрагменте фильма используются общие настройки библиотеки 17, а не индивидуальный набор выбранной левой карточки.\n"
+      ],
+      "widgets_values_named": {
+        "text": "# RU · Создание RefMod\n\n1. Добавьте исходные фото, видео или аудио в **01 · Source Media** (Медиа). Порядок включённых источников определяет порядок референсов.\n2. Выберите H3 Video VAE и Audio VAE в 02–03. Веса в архив не входят. Установите зависимости нодпака через Python ComfyUI.\n3. В **04 · RefMod Studio** выберите **CREATE** и тип **IMAGES / VIDEO / AUDIO / MIXED**. Задайте имя файла; не используйте имя существующего файла без намеренной перезаписи.\n4. Для визуальных источников: **FULL** хранит VAE-латент; **COMPRESSED** уменьшает детали и токены. Refinement уменьшает ошибку реконструкции сжатого латента, а не обучает H3.\n5. **INDEPENDENT** сохраняет отдельные members. **STACK** объединяет по времени. **MERGE** создаёт общий сжатый референс и требует COMPRESSED; внешность, позы и фоны могут смешиваться.\n6. Включите **Run Studio action** (Запуск Studio) и нажмите Run. После выполнения выключите переключатель.\n\nОдин `.safetensors` может содержать несколько отдельных фото, видео и аудиореференсов, до 256 members до runtime-копий. Ориентируйтесь на реальный отчёт токенов и память.\n\nЧёрное **64 × 64** после CREATE — служебная заглушка. Просмотр: **INSPECT → stored → preview_index**. FULL не хранит исходные пиксели без потерь; RefMod не является LoRA и не гарантирует личность или голос.\n\n# RU · Подготовка, маски и сохранение\n\n- **max_edge / resize_basis** задают длинную или короткую сторону подготовки с учётом требований H3 VAE. FULL также зависит от выбранного разрешения.\n- **max_frames** ограничивает исходное видео. Число исходных кадров и временная длина VAE-латента — разные величины. **max_seconds** ограничивает аудио.\n- В COMPRESSED пространственную сетку задают **pool_size / pool_width**, временную длину — **latent_frames**. Большая сетка сохраняет больше деталей и требует больше токенов.\n- **max_total_tokens = 0** отключает бюджет, но не ограничения формата, памяти и модели. **budget_policy** выбирает сокращение или ошибку при превышении.\n- **mask / mask_list:** белое сохраняет детали; чёрное ослабляет область размытием. Одна маска применяется ко всем; пакет масок должен совпадать с порядком и числом референсов. **background_retention** задаёт вес фона.\n- **motion_only** кодирует разности видеокадров. Это не передача исключительно движения: внешность, контуры и свет могут сохраняться.\n\nСохранение обычно: `ComfyUI/models/refmods/longforge/`. Папка создаётся при записи; зарегистрированные пути refmods и subfolder могут менять место. **overwrite** по умолчанию выключен.\n\n**06 · Folder Sources** (Папка) необязательна: загрузка нескольких файлов с ограничениями количества, кадров и размера. description и concept_type — метаданные; сами не меняют conditioning. Сохраните отчёт для оценки токенов.\n\n# RU · Просмотр и работа с файлами\n\nВ **05 · Saved RefMods** (Библиотека RefMod) включите RefMod, обновите список и добавьте файл. Подключённый пакет используется выбранным действием 04.\n\n- **INSPECT:** `stored` показывает сохранённый member. **preview_index** начинается с **0** и выбирает один member, а не весь файл. **first_frame** — первый кадр, **full_video** — все латентные кадры с большей нагрузкой на память. Аудиопревью — первые две секунды.\n- **compare_strength** сравнивает сохранённый и ослабленный вариант. Сила не возвращает детали, потерянные при сжатии.\n- **REPACK:** перепаковывает выбранные референсы без повторного VAE-кодирования источников. Новый файл сохраняется под заданным именем и layout.\n- **FIX CONFIG:** записывает настройки в метаданные файлов. Сохранённые латенты не изменяются. После изменения файла обновите библиотеку.\n- **CURVE GRAPH:** строит график текущей кривой. Для PNG-пресета задайте имя в **File name (name)** и включите **Curve preset (save_curve_preset)**. Выключено — только просмотр.\n\nКадровые кривые действуют внутри референса, кривые шагов — во время денойзинга. Они не задают секунды появления персонажа в фильме. Пресеты кривых: `models/refmods/graph_presets/`. Обновление списка после добавления файлов может требовать перезапуска.\n\nИзображение/график — выход 08, аудио — 09, сведения и токены — 07. Для каждого действия включите Run Studio action перед Run и выключите после.\n\n# RU · Использование в фильме\n\n1. Откройте **H3_LongForge_FL2VA_REF2VA_v8.0.json** и выберите **REF2VA** с соответствующей H3-моделью.\n2. В **17 · RefMod Library** (Библиотека RefMod) включите референсы, обновите список и добавьте файл. Задайте уникальное имя, например `hero`.\n3. В карточке сцены нажмите **Check mapping** (Проверить соответствие).\n4. `{refmod:hero}` выбирает members файла, `{refmod:hero_1}`… — отдельные выбранные members. Один файл может хранить несколько ракурсов: имя не объединяет их в один тензор.\n5. Для сцены: **INHERIT** — библиотека, **OFF** — без RefMod, **CUSTOM** — отдельный набор. Политика обычных медиа независима.\n\nИсходные медиа повторно VAE-кодировать не требуется. Визуальные RefMod могут декодироваться для vision/text conditioning H3. Загрузка Video VAE сама по себе не означает повторное кодирование источника.\n\nСила, компоненты и копии влияют на conditioning; меньшая сила не сокращает токены. Много референсов может замедлить генерацию или превысить память. Начинайте с небольшого подходящего набора.\n\nRefMod-инструменты адаптированы из [ComfyUI-MiniMaxH3Mod](https://github.com/Luisacaotica/ComfyUI-MiniMaxH3Mod) от **Luisa / Luisacaotica**. Credits и лицензии включены в нодпак.\n\n**Bridge фильма и Continuum RefMod Bridge — разные функции.** В основном workflow Bridge создаёт новую сцену между сохранёнными сценами. Continuum RefMod Bridge только подключает референсы к MODEL и сцену не вставляет. В новом фрагменте фильма используются общие настройки библиотеки 17, а не индивидуальный набор выбранной левой карточки.\n"
+      },
+      "color": "#432",
+      "bgcolor": "#653"
+    },
+    {
+      "id": 29,
+      "type": "MarkdownNote",
+      "pos": [
+        -950,
+        0
+      ],
+      "size": [
+        900,
+        950
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "EN · Guide",
+      "properties": {
+        "Node name for S&R": "MarkdownNote",
+        "longforge_guide": true
+      },
+      "widgets_values": [
+        "# EN · Create a RefMod\n\n1. Add source images, videos or audio in **01 · Source media**. Enabled-source order determines reference order.\n2. Select H3 Video VAE and Audio VAE in 02–03. Weights are not included. Install node-pack dependencies using ComfyUI's Python.\n3. In **04 · RefMod Studio**, choose **CREATE** and **IMAGES / VIDEO / AUDIO / MIXED**. Set a filename; avoid reusing an existing name unless intentionally overwriting.\n4. For visual sources, **FULL** stores the VAE latent; **COMPRESSED** reduces detail and tokens. Refinement reduces compressed-latent reconstruction error; it does not train H3.\n5. **INDEPENDENT** keeps separate members. **STACK** joins them in time. **MERGE** creates one blended compressed reference and requires COMPRESSED; appearance, poses and backgrounds may mix.\n6. Enable **Run Studio action**, then Run. Turn the switch off after completion.\n\nOne `.safetensors` can contain multiple separate image, video and audio references, up to 256 members before runtime copies. Use the actual token report and memory limits.\n\nThe black **64 × 64** result after CREATE is a placeholder. Preview with **INSPECT → stored → preview_index**. FULL is not lossless pixel storage; a RefMod is not a LoRA and does not guarantee identity or voice preservation.\n\n# EN · Preparation, masks and saving\n\n- **max_edge / resize_basis** selects the long or short preparation edge within H3 VAE requirements. FULL also depends on the selected resolution.\n- **max_frames** limits source video. Source-frame count and VAE-latent temporal length are different quantities. **max_seconds** limits audio.\n- In COMPRESSED, **pool_size / pool_width** set the spatial grid; **latent_frames** sets temporal length. Larger grids retain more detail and cost more tokens.\n- **max_total_tokens = 0** disables the budget, not format, memory or model limits. **budget_policy** selects truncation or an error on overflow.\n- **mask / mask_list:** white keeps detail; black weakens it by blurring. One mask broadcasts; a mask batch must match reference count and order. **background_retention** controls background weight.\n- **motion_only** encodes frame differences. It does not isolate pure motion: appearance, outlines and lighting may remain.\n\nDefault saving location: `ComfyUI/models/refmods/longforge/`. Created when saving; registered refmods paths and subfolder may change it. **overwrite** starts disabled.\n\n**06 · Folder** is optional: bulk loading with file, frame and size limits. description and concept_type are metadata and do not directly change conditioning. Keep the report to assess token cost.\n\n# EN · Inspect and manage saved files\n\nIn **05 · Saved RefMods**, enable RefMods, refresh the list and add a file. The connected bundle is used by the selected action in 04.\n\n- **INSPECT:** `stored` previews the saved member. **preview_index** starts at **0** and selects one member, not the whole file. **first_frame** shows its first frame; **full_video** decodes all latent frames and uses more memory. Audio preview is the first two seconds.\n- **compare_strength** compares the stored and weakened versions. Strength cannot restore detail lost during compression.\n- **REPACK:** repacks selected references without VAE-encoding the sources again. Saves a new file with the chosen name and layout.\n- **FIX CONFIG:** writes settings into file metadata. Stored latents are unchanged. Refresh the library after changing a file.\n- **CURVE GRAPH:** plots the current curve. To save a PNG preset, enter **File name (name)** and enable **Curve preset (save_curve_preset)**. OFF means preview only.\n\nFrame curves act within references; step curves act during denoising. Neither schedules a character's appearance in film seconds. Curve presets: `models/refmods/graph_presets/`. Adding files may require a restart to refresh choices.\n\nImage/curve output is 08, audio is 09, details and tokens are 07. Enable Run Studio action before each action and turn it off afterwards.\n\n# EN · Use in a film\n\n1. Open **H3_LongForge_FL2VA_REF2VA_v8.0.json**, select **REF2VA** and a matching H3 checkpoint.\n2. Enable references in **17 · RefMod Library**, refresh the list and add a file. Set a unique alias, for example `hero`.\n3. Click **Check mapping** in the scene card.\n4. `{refmod:hero}` selects the file members; `{refmod:hero_1}`… addresses individual selected members. One file may contain several views: the alias does not merge them into one tensor.\n5. Per scene: **INHERIT** uses the library, **OFF** disables RefMods, **CUSTOM** chooses its own set. Ordinary-media policy is independent.\n\nSources do not need repeated VAE encoding. Visual RefMods may still be decoded for H3 vision/text conditioning. Seeing Video VAE load does not by itself mean the source was re-encoded.\n\nStrength, components and copies affect conditioning; lower strength does not reduce tokens. Many references may slow generation or exceed memory. Start with a small relevant set.\n\nRefMod tools are adapted from [ComfyUI-MiniMaxH3Mod](https://github.com/Luisacaotica/ComfyUI-MiniMaxH3Mod) by **Luisa / Luisacaotica**. Credits and licenses are included in the node pack\n\n**Film Bridge and Continuum RefMod Bridge are different.** The main workflow Bridge generates a new scene between saved scenes. Continuum RefMod Bridge only attaches references to MODEL. A new film Bridge uses library 17 defaults, not the selected left card's individual RefMods.\n"
+      ],
+      "widgets_values_named": {
+        "text": "# EN · Create a RefMod\n\n1. Add source images, videos or audio in **01 · Source media**. Enabled-source order determines reference order.\n2. Select H3 Video VAE and Audio VAE in 02–03. Weights are not included. Install node-pack dependencies using ComfyUI's Python.\n3. In **04 · RefMod Studio**, choose **CREATE** and **IMAGES / VIDEO / AUDIO / MIXED**. Set a filename; avoid reusing an existing name unless intentionally overwriting.\n4. For visual sources, **FULL** stores the VAE latent; **COMPRESSED** reduces detail and tokens. Refinement reduces compressed-latent reconstruction error; it does not train H3.\n5. **INDEPENDENT** keeps separate members. **STACK** joins them in time. **MERGE** creates one blended compressed reference and requires COMPRESSED; appearance, poses and backgrounds may mix.\n6. Enable **Run Studio action**, then Run. Turn the switch off after completion.\n\nOne `.safetensors` can contain multiple separate image, video and audio references, up to 256 members before runtime copies. Use the actual token report and memory limits.\n\nThe black **64 × 64** result after CREATE is a placeholder. Preview with **INSPECT → stored → preview_index**. FULL is not lossless pixel storage; a RefMod is not a LoRA and does not guarantee identity or voice preservation.\n\n# EN · Preparation, masks and saving\n\n- **max_edge / resize_basis** selects the long or short preparation edge within H3 VAE requirements. FULL also depends on the selected resolution.\n- **max_frames** limits source video. Source-frame count and VAE-latent temporal length are different quantities. **max_seconds** limits audio.\n- In COMPRESSED, **pool_size / pool_width** set the spatial grid; **latent_frames** sets temporal length. Larger grids retain more detail and cost more tokens.\n- **max_total_tokens = 0** disables the budget, not format, memory or model limits. **budget_policy** selects truncation or an error on overflow.\n- **mask / mask_list:** white keeps detail; black weakens it by blurring. One mask broadcasts; a mask batch must match reference count and order. **background_retention** controls background weight.\n- **motion_only** encodes frame differences. It does not isolate pure motion: appearance, outlines and lighting may remain.\n\nDefault saving location: `ComfyUI/models/refmods/longforge/`. Created when saving; registered refmods paths and subfolder may change it. **overwrite** starts disabled.\n\n**06 · Folder** is optional: bulk loading with file, frame and size limits. description and concept_type are metadata and do not directly change conditioning. Keep the report to assess token cost.\n\n# EN · Inspect and manage saved files\n\nIn **05 · Saved RefMods**, enable RefMods, refresh the list and add a file. The connected bundle is used by the selected action in 04.\n\n- **INSPECT:** `stored` previews the saved member. **preview_index** starts at **0** and selects one member, not the whole file. **first_frame** shows its first frame; **full_video** decodes all latent frames and uses more memory. Audio preview is the first two seconds.\n- **compare_strength** compares the stored and weakened versions. Strength cannot restore detail lost during compression.\n- **REPACK:** repacks selected references without VAE-encoding the sources again. Saves a new file with the chosen name and layout.\n- **FIX CONFIG:** writes settings into file metadata. Stored latents are unchanged. Refresh the library after changing a file.\n- **CURVE GRAPH:** plots the current curve. To save a PNG preset, enter **File name (name)** and enable **Curve preset (save_curve_preset)**. OFF means preview only.\n\nFrame curves act within references; step curves act during denoising. Neither schedules a character's appearance in film seconds. Curve presets: `models/refmods/graph_presets/`. Adding files may require a restart to refresh choices.\n\nImage/curve output is 08, audio is 09, details and tokens are 07. Enable Run Studio action before each action and turn it off afterwards.\n\n# EN · Use in a film\n\n1. Open **H3_LongForge_FL2VA_REF2VA_v8.0.json**, select **REF2VA** and a matching H3 checkpoint.\n2. Enable references in **17 · RefMod Library**, refresh the list and add a file. Set a unique alias, for example `hero`.\n3. Click **Check mapping** in the scene card.\n4. `{refmod:hero}` selects the file members; `{refmod:hero_1}`… addresses individual selected members. One file may contain several views: the alias does not merge them into one tensor.\n5. Per scene: **INHERIT** uses the library, **OFF** disables RefMods, **CUSTOM** chooses its own set. Ordinary-media policy is independent.\n\nSources do not need repeated VAE encoding. Visual RefMods may still be decoded for H3 vision/text conditioning. Seeing Video VAE load does not by itself mean the source was re-encoded.\n\nStrength, components and copies affect conditioning; lower strength does not reduce tokens. Many references may slow generation or exceed memory. Start with a small relevant set.\n\nRefMod tools are adapted from [ComfyUI-MiniMaxH3Mod](https://github.com/Luisacaotica/ComfyUI-MiniMaxH3Mod) by **Luisa / Luisacaotica**. Credits and licenses are included in the node pack\n\n**Film Bridge and Continuum RefMod Bridge are different.** The main workflow Bridge generates a new scene between saved scenes. Continuum RefMod Bridge only attaches references to MODEL. A new film Bridge uses library 17 defaults, not the selected left card's individual RefMods.\n"
+      },
+      "color": "#432",
+      "bgcolor": "#653"
+    },
+    {
+      "id": 30,
+      "type": "MarkdownNote",
+      "pos": [
+        0,
+        -282.6666666666667
+      ],
+      "size": [
+        1465.3333333333335,
+        202.66666666666669
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "Инструкция / Guide",
+      "properties": {
+        "Node name for S&R": "MarkdownNote",
+        "longforge_guide": true
+      },
+      "widgets_values": [
+        "# RefMod Studio · v8.0\n\n**RU:** добавьте источники в 01 → выберите оба VAE → настройте действие в 04 → включите **Run Studio action** (запуск Studio) → **Run**. Затем выключите переключатель, чтобы случайный Run не повторил действие. Русская инструкция — левая из двух заметок слева от нод, английская — правая. Названия кнопок и нод даны так, как они подписаны в интерфейсе (по-английски).\n\n**EN:** add sources in 01 → select both VAEs → configure the action in 04 → enable **Run Studio action → Run**. Then turn it off to avoid repeating the action accidentally. English guide: the right-hand of the two notes to the left of the nodes.\n\n**RU:** В основном workflow точные метки и режим звука для выбранной карточки смотрите через References for this scene → Check mapping.\n\n**EN:** In the main workflow, use References for this scene → Check mapping for the selected card’s labels and audio use."
+      ],
+      "widgets_values_named": {
+        "text": "# RefMod Studio · v8.0\n\n**RU:** добавьте источники в 01 → выберите оба VAE → настройте действие в 04 → включите **Run Studio action** (запуск Studio) → **Run**. Затем выключите переключатель, чтобы случайный Run не повторил действие. Русская инструкция — левая из двух заметок слева от нод, английская — правая. Названия кнопок и нод даны так, как они подписаны в интерфейсе (по-английски).\n\n**EN:** add sources in 01 → select both VAEs → configure the action in 04 → enable **Run Studio action → Run**. Then turn it off to avoid repeating the action accidentally. English guide: the right-hand of the two notes to the left of the nodes.\n\n**RU:** В основном workflow точные метки и режим звука для выбранной карточки смотрите через References for this scene → Check mapping.\n\n**EN:** In the main workflow, use References for this scene → Check mapping for the selected card’s labels and audio use."
+      },
+      "color": "#432",
+      "bgcolor": "#653"
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      3,
+      5,
+      "H3_REFS"
+    ],
+    [
+      2,
+      2,
+      0,
+      3,
+      0,
+      "VAE"
+    ],
+    [
+      3,
+      5,
+      0,
+      3,
+      1,
+      "VAE"
+    ],
+    [
+      4,
+      14,
+      0,
+      3,
+      8,
+      "LONGFORGE_REFMODS"
+    ],
+    [
+      5,
+      3,
+      1,
+      16,
+      0,
+      "STRING"
+    ],
+    [
+      6,
+      3,
+      3,
+      17,
+      0,
+      "IMAGE"
+    ],
+    [
+      7,
+      3,
+      4,
+      18,
+      0,
+      "AUDIO"
+    ]
+  ],
+  "groups": [
+    {
+      "id": 1,
+      "title": "Source Media & VAE",
+      "bounding": [
+        -20,
+        -64,
+        540,
+        1384
+      ],
+      "color": "#3e5864",
+      "flags": {}
+    },
+    {
+      "id": 2,
+      "title": "RefMod Studio",
+      "bounding": [
+        550,
+        -64,
+        660,
+        1194
+      ],
+      "color": "#63536f",
+      "flags": {}
+    },
+    {
+      "id": 3,
+      "title": "Saved RefMods & Preview",
+      "bounding": [
+        1240,
+        -64,
+        600,
+        1194
+      ],
+      "color": "#63536f",
+      "flags": {}
+    }
+  ],
+  "config": {},
+  "extra": {
+    "longforge_version": "8.0",
+    "publication_layout": "RU_EN_GUIDE",
+    "ds": {
+      "scale": 0.65,
+      "offset": [
+        1235.393375209958,
+        761.1562105403546
+      ]
+    },
+    "frontendVersion": "1.53.10",
+    "longforge_ui_revision": "8.0-20261127"
+  },
+  "version": 0.4
+}

@@ -1,0 +1,6 @@
+# torch, safetensors, numpy, pillow and PyAV are provided by ComfyUI.
+# Used only if ffmpeg is not already available on PATH.
+imageio-ffmpeg
+
+# Transactional RefMod file writes.
+filelock>=3

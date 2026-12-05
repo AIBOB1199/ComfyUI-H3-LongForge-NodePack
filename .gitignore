@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.env
+.env.*
+.DS_Store
+Thumbs.db
+output/
+input/
+models/
+*.safetensors
+*.ckpt
+*.gguf
