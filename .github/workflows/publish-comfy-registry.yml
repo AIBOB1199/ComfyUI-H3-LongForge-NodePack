@@ -1,0 +1,43 @@
+name: Publish to Comfy Registry
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.repository == 'AIBOB1199/ComfyUI-H3-LongForge-NodePack' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Fetch the selected source and validate publisher
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git fetch --depth=1 origin "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git rm -r -- .github
+          python3 - <<'PY'
+          import tomllib
+          with open("pyproject.toml", "rb") as f:
+              p = tomllib.load(f)
+          assert p["tool"]["comfy"]["PublisherId"] == "aibob"
+          assert p["project"]["name"] == "comfyui-h3-longforge-nodepack"
+          PY
+      - name: Install official Comfy CLI
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/comfy-publisher"
+          "$RUNNER_TEMP/comfy-publisher/bin/python" -m pip install --disable-pip-version-check "comfy-cli==1.29.0"
+      - name: Publish node pack
+        shell: bash
+        env:
+          REGISTRY_ACCESS_TOKEN: ${{ secrets.REGISTRY_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$REGISTRY_ACCESS_TOKEN" || { echo "Registry publishing secret is missing"; exit 1; }
+          CLI="$RUNNER_TEMP/comfy-publisher/bin/comfy"
+          "$CLI" --skip-prompt --no-enable-telemetry env
+          "$CLI" --skip-prompt --no-enable-telemetry node publish --token "$REGISTRY_ACCESS_TOKEN"
