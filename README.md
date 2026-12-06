@@ -1,5 +1,7 @@
 # H3 LongForge 8.0
 
+**Официальный репозиторий LongForge от AIBOB / Official LongForge repository by AIBOB.**
+
 **EN | [Русский ниже](#русский)** · [Full RU/EN guide](README_8.0_RU_EN.md)
 
 LongForge is a ComfyUI node pack for building multi-scene MiniMax H3 films in FL2VA and REF2VA.
