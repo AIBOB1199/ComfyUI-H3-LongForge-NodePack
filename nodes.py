@@ -758,19 +758,30 @@ class Render(io.ComfyNode):
                 model=None, refiner_model=None, clip=None, video_vae=None, audio_vae=None, media=None,
                 metadata_mode='RECOVERY', hq_settings=None, seam_request='{}', refmods=None,
                 source_video=None, export_settings=None, interpolation_model=None):
+        import sys
+        server = sys.modules.get('server')
+        instance = getattr(getattr(server, 'PromptServer', None), 'instance', None)
+        # The current executor can interleave async prompts. Prefer its
+        # context-local identity; older ComfyUI exposes last_prompt_id.
+        prompt_id = None
+        if instance is not None:
+            try:
+                from comfy_execution.utils import current_prompt_id
+                prompt_id = current_prompt_id.get()
+            except ImportError:
+                prompt_id = getattr(instance, 'last_prompt_id', None)
+        render_identity = {'project': job['name'], 'node': getattr(cls.hidden, 'unique_id', None),
+                           'prompt_id': prompt_id}
+
         def notify(head, timing, path):
-            import sys
-            server = sys.modules.get('server')
-            if server and getattr(server.PromptServer, 'instance', None):
-                server.PromptServer.instance.send_sync('longforge.progress',
-                    {'project': job['name'], 'head': head, 'timing': timing, 'node': getattr(cls.hidden, 'unique_id', None)})
+            if instance is not None:
+                instance.send_sync('longforge.progress', dict(render_identity, head=head, timing=timing))
 
         def status(label, scene):
-            import sys
-            server = sys.modules.get('server')
-            if server and getattr(server.PromptServer, 'instance', None):
-                server.PromptServer.instance.send_sync('longforge.phase',
-                    {'project': job['name'], 'label': label, 'scene': scene, 'node': getattr(cls.hidden, 'unique_id', None)})
+            if instance is not None:
+                instance.send_sync('longforge.phase', dict(render_identity, label=label, scene=scene))
+
+        status('Preparing render', None)
 
         if (model is None and job.get('export_when_done') and job['action'] in engine.GENERATE_ACTIONS
                 and (job.get('run_mode') == 'ALL PENDING' or job['action'] == 'REPLACE SELECTED') and job['indices']
@@ -792,7 +803,7 @@ class Render(io.ComfyNode):
                              api_prompt=getattr(cls.hidden, 'prompt', None),
                              api_workflow=(getattr(cls.hidden, 'extra_pnginfo', None) or {}).get('workflow'),
                             render_node_id=getattr(cls.hidden, 'unique_id', None))
-        output_ui = {'text': [result['summary']], 'longforge': [result]}
+        output_ui = {'text': [result['summary']], 'longforge': [dict(result, _lf_prompt_id=prompt_id)]}
         path = result['preview']
         if path and result.get('kind') in ('export','hq_scene'):
             from pathlib import Path
