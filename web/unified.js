@@ -70,15 +70,64 @@ function finishAssistantTask(assistant, detail, eventName) {
         }
     }
 }
-let assistantQueueCheck = null;
+// Only consume the result owned by the current assistant request. Both the
+// native node callback and the raw API event may deliver the same output.
+function assistantTaskActive(assistant, task) {
+    return Boolean(task && assistant._lfTask === task && assistant._lfRequestBusy && nodes().includes(assistant));
+}
+function receiveAssistantResult(assistant, task, output) {
+    if (!assistantTaskActive(assistant, task)) return false;
+    const field = task.kind === 'context_preview' ? 'longforge_context'
+        : task.kind === 'film_plan' ? 'longforge_film_plan' : 'longforge_draft';
+    const result = output?.[field]?.[0];
+    if (!result || result.request_id !== task.request_id ||
+        String(result.project_node_id) !== task.project_node_id ||
+        (task.scene_index != null && result.scene_index !== task.scene_index)) return false;
+    const project = nodes().find(n => n.comfyClass === 'LongForgeProject' && String(n.id) === task.project_node_id);
+    if (!project) return false;
+    if (task.kind === 'context_preview') {
+        const pending = assistant._lfContextRequest;
+        if (pending?.request_id !== task.request_id || pending.projectNode !== project || !assistant._lfReceiveContext) return false;
+        assistant._lfReceiveContext(result);
+    } else {
+        const plan = task.kind === 'film_plan';
+        const pending = project[plan ? '_lfPendingFilmPlan' : '_lfPendingDraft'];
+        const receive = project[plan ? '_lfReceiveFilmPlan' : '_lfReceiveDraft'];
+        if (pending?.request_id !== task.request_id || pending.assistantId !== String(assistant.id) ||
+            pending.ready || !receive) return false;
+        receive(result);
+    }
+    // Existing receivers clear their own pending state; finish only this task.
+    if (assistant._lfTask === task) { assistant._lfRequestBusy = false; delete assistant._lfTask; }
+    if (assistant._lfPlanRequestId === task.request_id) delete assistant._lfPlanRequestId;
+    return true;
+}
+async function recoverAssistantResult(assistant, task) {
+    try {
+        const response = await api.fetchApi(`/history/${encodeURIComponent(task.prompt_id)}`);
+        if (!response.ok) return 'unavailable';
+        const entry = (await response.json())?.[task.prompt_id];
+        if (!assistantTaskActive(assistant, task)) return 'finished';
+        if (entry?.status?.status_str === 'error') {
+            const failure = entry.status.messages?.findLast?.(row => Array.isArray(row) &&
+                ['execution_error', 'execution_interrupted'].includes(row[0]));
+            finishAssistantTask(assistant, failure?.[1] || {exception_message:'The assistant task failed. Check ComfyUI execution history.'}, failure?.[0] || 'execution_error');
+            return 'finished';
+        }
+        if (receiveAssistantResult(assistant, task, entry?.outputs?.[String(assistant.id)])) return 'finished';
+        return 'missing';
+    } catch { return 'unavailable'; }
+}
+let assistantQueueCheck = null, assistantQueueChecking = false;
 function reconcileAssistantQueue() {
-    clearTimeout(assistantQueueCheck);
-    if (!nodes().some(n => n._lfRequestBusy && n._lfTask?.prompt_id)) return;
+    if (assistantQueueCheck !== null || assistantQueueChecking ||
+        !nodes().some(n => assistantTaskActive(n, n._lfTask) && n._lfTask.prompt_id)) return;
     assistantQueueCheck = setTimeout(async () => {
-        const watched = nodes().filter(n => n._lfRequestBusy && n._lfTask?.prompt_id)
-            .map(assistant => ({assistant, task:assistant._lfTask}));
-        if (!watched.length) return;
+        assistantQueueCheck = null;
+        assistantQueueChecking = true;
         try {
+            const watched = nodes().filter(n => assistantTaskActive(n, n._lfTask) && n._lfTask.prompt_id)
+                .map(assistant => ({assistant, task:assistant._lfTask}));
             const response = await api.fetchApi('/queue');
             if (!response.ok) return;
             const queue = await response.json();
@@ -87,11 +136,24 @@ function reconcileAssistantQueue() {
             if (rows.some(row => !Array.isArray(row) || typeof row[1] !== 'string')) return;
             const ids = new Set(rows.map(row => row[1]));
             for (const {assistant, task} of watched) {
-                if (assistant._lfRequestBusy && assistant._lfTask === task && nodes().includes(assistant) &&
-                    !ids.has(String(task.prompt_id)))
-                    finishAssistantTask(assistant, {exception_message:'The assistant task is no longer queued or running. Generate a new draft if no result arrived.'}, 'queue_removed');
+                if (!assistantTaskActive(assistant, task)) continue;
+                if (ids.has(String(task.prompt_id))) { task.missingChecks = 0; task.historyFailures = 0; continue; }
+                const recovered = await recoverAssistantResult(assistant, task);
+                if (!assistantTaskActive(assistant, task) || recovered === 'finished') continue;
+                if (recovered === 'unavailable') {
+                    task.historyFailures = (task.historyFailures || 0) + 1;
+                    task.missingChecks = 0;
+                    if (task.historyFailures < 8) continue;
+                    finishAssistantTask(assistant, {exception_message:'Could not retrieve the assistant result from ComfyUI history. Check the connection and history before generating again.'}, 'history_unavailable');
+                    continue;
+                }
+                task.historyFailures = 0;
+                task.missingChecks = (task.missingChecks || 0) + 1;
+                if (task.missingChecks < 3) continue;
+                finishAssistantTask(assistant, {exception_message:'The assistant task is no longer queued or running and no matching result was found in history.'}, 'queue_removed');
             }
         } catch { /* A missing queue response never cancels an actual task. */ }
+        finally { assistantQueueChecking = false; reconcileAssistantQueue(); }
     }, 1500);
 }
 
@@ -2340,13 +2402,7 @@ app.registerExtension({
             const executed = nodeType.prototype.onExecuted;
             nodeType.prototype.onExecuted = function (msg) {
                 const r = executed?.apply(this, arguments);
-                const context=msg.longforge_context?.[0];if(context)this._lfReceiveContext?.(context);
-                const result = msg.longforge_draft?.[0];
-                if (result) for (const n of nodes()) if (n.comfyClass === "LongForgeProject" &&
-                        String(n.id) === result.project_node_id) n._lfReceiveDraft?.(result);
-                const plan=msg.longforge_film_plan?.[0];
-                if(plan&&this._lfPlanRequestId===plan.request_id){this._lfRequestBusy=false;delete this._lfPlanRequestId;}
-                if(plan)for(const n of nodes())if(n.comfyClass==='LongForgeProject'&&String(n.id)===plan.project_node_id)n._lfReceiveFilmPlan?.(plan);
+                receiveAssistantResult(this, this._lfTask, msg);
                 return r;
             };
         }
@@ -2458,7 +2514,8 @@ app.registerExtension({
                 for(const assistant of nodes())if(assistant.comfyClass==='LongForgePromptAssistant'&&assistant._lfRequestBusy){
                     let request;try{request=JSON.parse(args[1]?.output?.[String(assistant.id)]?.inputs?.request||'{}');}catch{continue;}
                     if(!request.request_id)continue;
-                    const task={request_id:request.request_id,dependencies:assistantDependencies(assistant),prompt_id:null,events:[]};
+                    const task={request_id:request.request_id,project_node_id:String(request.project_node_id),
+                        kind:request.kind,scene_index:request.scene_index,dependencies:assistantDependencies(assistant),prompt_id:null,events:[]};
                     assistant._lfTask=task;captured.push([assistant,task]);
                 }
                 const response=await queue(...args);
@@ -2468,6 +2525,8 @@ app.registerExtension({
                     task.events=[];
                     if(early)finishAssistantTask(assistant,early.detail,early.name);
                 }
+                // The status/finished event can precede the queue HTTP response.
+                reconcileAssistantQueue();
                 return response;
             };
         }
@@ -2506,6 +2565,17 @@ api.addEventListener("longforge.progress", event => {
     for (const node of nodes()) if (node.comfyClass === "LongForgeProject" && widget(node, "project_name")?.value === event.detail.project) node._lfProgress?.(event.detail.head);
 });
 api.addEventListener('status', reconcileAssistantQueue);
+// New frontends can filter node.onExecuted for direct API submissions. Route
+// our own matching response explicitly, without changing other nodes/routes.
+api.addEventListener('executed', event => {
+    const detail = event.detail || {};
+    for (const assistant of nodes()) {
+        if (assistant.comfyClass !== 'LongForgePromptAssistant' || String(assistant.id) !== String(detail.node)) continue;
+        const task = assistant._lfTask;
+        if (!task?.prompt_id || String(task.prompt_id) !== String(detail.prompt_id)) continue;
+        receiveAssistantResult(assistant, task, detail.output);
+    }
+});
 
 // Execution feedback stays on the matching output node, including older graphs.
 api.addEventListener("longforge.phase", event => {
