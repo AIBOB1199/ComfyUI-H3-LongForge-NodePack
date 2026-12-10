@@ -135,7 +135,6 @@ def _require_h3_av_mask_support() -> None:
         "_pool_masks_to_token_grid",
         "_token_grid_masks",
         "_denoise_mask_values",
-        "_denoise_mask_conds",
         "scale_latent_inpaint",
     )
     if h3_model_base is None:
@@ -144,6 +143,13 @@ def _require_h3_av_mask_support() -> None:
         for helper in helpers:
             if helper not in h3_model_base.__dict__ or not callable(getattr(h3_model_base, helper, None)):
                 missing.append(f"MiniMaxH3.{helper}")
+        # ComfyUI PR #17993 made this hook public. Its default BaseModel
+        # implementation returns {}; require an actual MiniMaxH3 override.
+        if not any(
+            name in h3_model_base.__dict__ and callable(getattr(h3_model_base, name, None))
+            for name in ("denoise_mask_conds", "_denoise_mask_conds")
+        ):
+            missing.append("MiniMaxH3.denoise_mask_conds (or legacy _denoise_mask_conds)")
 
     try:
         forward_parameters = inspect.signature(MiniMaxH3Model.forward).parameters
