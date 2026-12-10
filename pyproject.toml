@@ -1,6 +1,6 @@
 [project]
 name = "comfyui-h3-longforge-nodepack"
-version = "8.0.1"
+version = "8.0.2"
 description = "One ComfyUI workflow for MiniMax H3 FL2VA / REF2VA long films."
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
