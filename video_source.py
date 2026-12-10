@@ -37,6 +37,20 @@ def probe(filename):
         return {'seconds': seconds, 'width': stream.codec_context.width,
                 'height': stream.codec_context.height, 'has_audio': bool(container.streams.audio)}
 
+def _video_origin(path):
+    """Absolute timestamp of the first decoded video frame, in seconds."""
+    import av
+    from fractions import Fraction
+    with av.open(str(path)) as container:
+        stream = container.streams.video[0]
+        for frame in container.decode(stream):
+            _interrupt()
+            if frame.pts is not None and frame.time_base is not None:
+                return Fraction(frame.pts) * Fraction(frame.time_base)
+            break
+        return Fraction(stream.start_time or 0) * Fraction(stream.time_base or 1)
+
+
 def _interrupt():
     import comfy.model_management as mm
     mm.throw_exception_if_processing_interrupted()
@@ -99,8 +113,8 @@ def encode(filename, width, height, video_vae, audio_vae, fit='CONTAIN'):
         estimate = math.ceil(info['seconds'] * 24) * width * height * 3
         if shutil.disk_usage(work).free < estimate * 1.15 + 64 * 1024**2:
             raise ValueError('Not enough temporary disk space for source import. Reduce source duration or canvas size.')
-        vf = (f'fps=24,scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2'
-              if fit == 'CONTAIN' else f'fps=24,scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}')
+        vf = (f'setpts=PTS-STARTPTS,fps=24,scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2'
+              if fit == 'CONTAIN' else f'setpts=PTS-STARTPTS,fps=24,scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}')
         raw = work / 'video.rgb'
         _command([ffmpeg, '-hide_banner', '-loglevel', 'error', '-y', '-i', str(path), '-map', '0:v:0',
                   '-vf', vf, '-an', '-pix_fmt', 'rgb24', '-f', 'rawvideo', str(raw)], work / 'video.log')
@@ -131,10 +145,19 @@ def encode(filename, width, height, video_vae, audio_vae, fit='CONTAIN'):
         if info['has_audio']:
             audio_path = work / 'audio.f32'
             delay = round(leading / 24 * 32000)
-            _command([ffmpeg, '-hide_banner', '-loglevel', 'error', '-y', '-i', str(path), '-map', '0:a:0',
-                      '-af', f'aresample=32000,adelay={delay}S:all=1,apad', '-ac', '2', '-ar', '32000',
+            # Preserve the relative stream timestamps, not the muxer's global
+            # start or the first audio packet. Align to the same first decoded
+            # video frame as the RGB conversion, then add the H3 leading pad.
+            origin = _video_origin(path)
+            audio_filter = (f'asetpts=PTS-({origin.numerator}/{origin.denominator})/TB,'
+                            f'aresample=32000:async=1:first_pts=0,adelay={delay}S:all=1,apad')
+            _command([ffmpeg, '-hide_banner', '-loglevel', 'error', '-y', '-copyts', '-i', str(path), '-map', '0:a:0',
+                      '-af', audio_filter, '-ac', '2', '-ar', '32000',
                       '-t', str(sample_count / 32000), '-f', 'f32le', str(audio_path)], work / 'audio.log')
-            array = np.memmap(audio_path, dtype='<f4', mode='r')
+            size = audio_path.stat().st_size
+            if size % 8:
+                raise ValueError('Source audio did not decode into complete stereo samples')
+            array = np.memmap(audio_path, dtype='<f4', mode='r') if size else None
         else: array = None
         from .runtime.source_audio import encode as encode_source_audio
         def read_waveform(start, end):
@@ -167,7 +190,7 @@ def import_project(job, settings, source, video_vae, audio_vae, hq_settings=None
     if delivery_settings['mode'] != 'OFF':
         import folder_paths
         upscale_identity = file_hash(folder_paths.get_full_path_or_raise(hq.MODEL_FOLDER, delivery_settings['model_name']))
-    identity = [3, digest, geometry, source.get('fit', 'CONTAIN'), delivery_settings, upscale_identity,
+    identity = [4, digest, geometry, source.get('fit', 'CONTAIN'), delivery_settings, upscale_identity,
                 vae_identity(video_vae, api_prompt, render_id, 'video_vae'),
                 vae_identity(audio_vae, api_prompt, render_id, 'audio_vae')]
     key = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
