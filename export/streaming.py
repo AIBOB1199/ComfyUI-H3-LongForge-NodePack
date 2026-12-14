@@ -243,24 +243,34 @@ def export_chain(take, video_vae, audio_vae, repair_audio=True, repair_video=Fal
         export_color.check_reference(profile, len(takes))
     best_match = bool(loop_plan and loop_plan.get('search') is not None)
     if best_match or export_color.enabled(profile):
-        # One extra decode of the exact export frames. It yields only small
-        # thumbnails (BEST MATCH) and per-frame colour statistics (Color drift).
-        if status:
-            status('Color drift: measuring the film' if not best_match else
-                   'Loop BEST MATCH: searching the loop point', None)
-        measurement = export_color.Measurement(film_frames) if export_color.enabled(profile) else None
-        with closing(_film_chunks(takes, video_vae, repair_video, [], status, trim_plan, leading, before_plan)) as search:
-            source = measurement.tap(search) if measurement else search
-            if best_match:
-                thumbs = export_loop.thumbnails(source)
-            else:
-                for _ in source:
-                    pass
-        if measurement:
+        from . import measure_cache
+        color = export_color.enabled(profile)
+        token = measure_cache.key(video_vae, takes, befores, trim_plan, leading, repair_video, color, best_match)
+        cached = measure_cache.get(token)
+        if cached is None:
+            if status:
+                status('Color drift: measuring the film' if not best_match else
+                       'Loop BEST MATCH: searching the loop point', None)
+            measurement = export_color.Measurement(film_frames) if color else None
+            thumbs = None
+            with closing(_film_chunks(takes, video_vae, repair_video, [], status, trim_plan, leading, before_plan)) as search:
+                source = measurement.tap(search) if measurement else search
+                if best_match:
+                    thumbs = export_loop.thumbnails(source)
+                else:
+                    for _ in source:
+                        pass
+            statistics = measurement.finish() if measurement else None
+            measure_cache.put(token, (statistics, thumbs))
+        else:
+            statistics, thumbs = cached
+            if status:
+                status('Reusing color / loop measurements', None)
+        if color:
             ranges = export_color.scene_ranges(takes, trim_plan, leading)
             if before_plan:
                 ranges = [(a + before_plan['frames'], b + before_plan['frames']) for a, b in ranges]
-            color_recipe = export_color.plan(profile, measurement.finish(), ranges)
+            color_recipe = export_color.plan(profile, statistics, ranges)
         if best_match:
             # BEST MATCH compares the frames that will actually be exported.
             loop_plan = export_loop.choose_best_match(loop_plan, export_color.apply_thumbnails(thumbs, color_recipe))
