@@ -1,10 +1,14 @@
-# H3 LongForge 8.0
+# H3 LongForge 8.0.4
 
 **Официальный репозиторий LongForge от AIBOB / Official LongForge repository by AIBOB.**
 
 **EN | [Русский ниже](#русский)** · [Full RU/EN guide](README_8.0_RU_EN.md)
 
 LongForge is a ComfyUI node pack for building multi-scene MiniMax H3 films in FL2VA and REF2VA.
+
+**8.0.4 · Project checks.** Restart ComfyUI and press **Ctrl+F5** after updating. Before a long queue, open **Check project** to read headers and look for missing dependencies. **Verify files** also reads saved takes and Retake files and compares available SHA-256 hashes. This can take time on long films. Neither check deletes files. Files without a previous checksum cannot be verified against their original contents. The size at 20 Mb/s is an example.
+
+**Recovery.** After losing head.json, use **Recover project** and review the start of the film. New journal entries link to the saved Before chain. For older projects, check the selection in **Saved chains**. Save your workflow to keep drafts. Restore damaged Retake files from backup before **Clean unused**. **Continue here** keeps Trim In and limits Trim Out to the new end.
 
 - [Main film workflow](workflows/H3_LongForge_FL2VA_REF2VA_v8.0.json)
 - [RefMod Studio](workflows/RefMod_Studio_v8.0.json)
@@ -16,6 +20,10 @@ Use a ComfyUI build with native MiniMax H3 support and the V3 API. Select compat
 Semantic Bridge defaults to Bypass. If testing a compatible adapter, try strength 0.10 first. Model and adapter weights are not included.
 
 ## Русский
+
+**8.0.4 · Проверка проекта.** После обновления перезапустите ComfyUI и нажмите **Ctrl+F5**. Перед большой очередью откройте **Check project**. Быстрая проверка читает заголовки и ищет пропавшие зависимости. **Verify files** дополнительно читает сохранённые дубли и правки Retake, сверяет доступные SHA-256. На длинных фильмах это занимает время. Проверка ничего не удаляет. Если нет старой контрольной суммы, подтвердить исходное содержимое файла нельзя. Размер экспорта при 20 Мбит/с дан для примера.
+
+**Восстановление.** После потери head.json откройте **Recover project** и проверьте начало фильма. В новых записях журнала есть ссылка на сохранённую цепочку Before. Для старых проектов проверьте выбор в **Saved chains**. Сохраняйте workflow для черновиков. Если повреждён Retake, восстановите его файл из копии до **Clean unused**. **Continue here** сохраняет Trim In и ограничивает Trim Out новым концом.
 
 LongForge — набор нод для многосценного видео в ComfyUI на MiniMax H3 (FL2VA / REF2VA).
 

@@ -2194,3 +2194,10 @@
   flex: 0 0 auto;
 }
 .lf-edit-grid.lf-bridge-view .lf-viewer { min-height: 240px; }
+
+.lf-health .lf-draft-card { height: auto; max-height: 100%; min-height: 0; }
+.lf-health-summary { font-weight: 600; }
+.lf-health-list { display: grid; gap: 8px; min-height: 0; overflow: auto; overflow-wrap: anywhere; }
+.lf-health-error { color: #ffada8; }
+.lf-health-warn { color: #ffd18d; }
+.lf-health .lf-draft-actions { flex-shrink: 0; }

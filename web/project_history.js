@@ -102,10 +102,11 @@ const range = c => c.kind === "before chain" ? `${c.takes} Before scene(s)`
 export function cleanupPlan(listed) {
     const chains = listed?.chains ?? [], leftovers = Number(listed?.count ?? 0), partial = Number(listed?.partial_files ?? 0);
     const damaged = listed?.damaged?.length ? ` ${listed.damaged.length} damaged file(s) are never deleted automatically.` : "";
-    if (!leftovers && !chains.length && !partial) return {nothing: "No unused takes." + damaged, damaged};
+    const stale = Number(listed?.stale_previews ?? 0);
+    if (!leftovers && !chains.length && !partial && !stale) return {nothing: "No unused takes." + damaged, damaged};
     const kept = chains.length ? ` ${chains.length} saved chain(s) (${listed.chain_takes} take(s)) stay unless you also confirm the next question; they can be restored with Saved chains.` : "";
-    const leftoverQuestion = leftovers || partial
-        ? `Delete ${leftovers} leftover take(s) — single old scenes outside the active film${partial ? ` — and ${partial} unfinished temporary file(s)` : ""}? The active film stays.${kept}`
+    const leftoverQuestion = leftovers || partial || stale
+        ? `Delete ${leftovers} leftover take(s) — single old scenes outside the active film${partial ? ` — and ${partial} unfinished temporary file(s)` : ""}${stale ? " and " + stale + " old Retake preview file(s) (" + (listed.stale_bytes / 1048576).toFixed(1) + " MiB)" : ""}? The active film stays.${kept}`
         : null;
     const whole = listed?.no_active_film ? " This project has no active film, so this is every saved take." : "";
     const continuations = chains.filter(c => c.kind === "continuation").length;

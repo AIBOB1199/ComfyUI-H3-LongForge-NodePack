@@ -1,8 +1,18 @@
 # LongForge 8.0 — руководство / User guide
 
-Сборка / Build **8.0 · 2026-11-27** на основе / based on **7.9 Review FIX 4**.
+Сборка / Build **8.0.4 · 2026-12-14**
 
 # RU · LongForge 8.0 — начало работы
+
+**8.0.4 · Проверка проекта.** После обновления перезапустите ComfyUI и нажмите **Ctrl+F5**. Перед большой очередью откройте **Check project**. Быстрая проверка читает заголовки и ищет пропавшие зависимости. **Verify files** дополнительно читает сохранённые дубли и правки Retake, сверяет доступные SHA-256. На длинных фильмах это занимает время. Проверка ничего не удаляет. Если нет старой контрольной суммы, подтвердить исходное содержимое файла нельзя. Размер экспорта при 20 Мбит/с дан для примера.
+
+**Восстановление.** После потери head.json откройте **Recover project** и проверьте начало фильма. В новых записях журнала есть ссылка на сохранённую цепочку Before. Для старых проектов проверьте выбор в **Saved chains**. Сохраняйте workflow для черновиков. Если повреждён Retake, восстановите его файл из копии до **Clean unused**. **Continue here** сохраняет Trim In и ограничивает Trim Out новым концом.
+
+Импорт читает видео в два прохода без полного временного RGB-файла. Для стереозвука оставьте около 14,65 МиБ на минуту плюс место для латентов. При разрыве временных меток аудиореференса пауза сохраняется. Повторный экспорт с Color drift или Loop BEST MATCH может использовать результаты измерений в памяти. Итоговое видео кодируется заново.
+
+**Компактная запись Retake** выключена по умолчанию. Для проверки на копии проекта задайте переменную окружения `LONGFORGE_COMPACT_RETAKE=1` до запуска ComfyUI. Новые правки сжимаются без округления пикселей. Версия 8.0.3 их не читает. Отключение переменной влияет только на будущие записи. 8.0.4 читает оба формата.
+
+**Для API.** Перед reset_film или delete_film отправьте POST на `/longforge_unified/review_action` с name, action и revision (null без активной версии). Покажите сводку пользователю. После подтверждения отправьте name, revision и полученный token на соответствующий маршрут. Если проект изменился, запросите новое подтверждение.
 
 **Retake Moment · Переснять момент.** Выберите сохранённую нумерованную сцену в базовом разрешении. В Action выберите RETAKE MOMENT и нажмите Preview scene. В панели Retake рядом с предпросмотром выделите кадры на шкале мышью, введите номера кадров или нажмите Use playhead, оставив первый видимый кадр и четыре последних кадра для стыков. Опишите действие и нажмите Generate retake. Затем откройте Preview scene для проверки и EXPORT FILM для сборки. Undo last retake возвращает предыдущую версию. Аудио берётся из сохранённой сцены.
 
@@ -244,7 +254,7 @@ Vision показывает выбранные фото и хвост прошл
 
 **Seam Lab** создаёт превью сохранённых стыков и сравнивает совместимые тейки A/B. Выбор другого тейка делает поздние сцены ожидающими; прежняя версия остаётся в Saved chains. Стыки Before («Before k → …») можно просмотреть, но альтернативных тейков у них нет.
 
-**Trim for export** (Обрезка для экспорта) под превью: **Set In / Set Out at playhead** отмечают первый/последний включённые кадры; **Apply trim** сохраняет отрывок. **EXPORT FILM → Run** обрезает видео и звук вместе. **Reset trim** возвращает всю сцену. Тейки и контекст продолжения остаются полными. Обрезка привязана к тейку; новый тейк начинает с полного диапазона. Настройки — в `export_trim.json` папки проекта. Формат — в **19**; **NONE** убирает метаданные восстановления, **RECOVERY** включает их. Если изменить начало Scene 1 после GENERATE BEFORE, стык «Before 1 → Scene 1» станет монтажной склейкой.
+**Trim for export** (Обрезка для экспорта) под превью: **Set In / Set Out at playhead** отмечают первый/последний включённые кадры; **Apply trim** сохраняет отрывок. **EXPORT FILM → Run** обрезает видео и звук вместе. **Reset trim** возвращает всю сцену. Тейки и контекст продолжения остаются полными. Обрезка привязана к тейку. При Continue here сохраняется начало обрезки, конец ограничен новым диапазоном. Настройки — в `export_trim.json` папки проекта. Формат — в **19**; **NONE** убирает метаданные восстановления, **RECOVERY** включает их. Если изменить начало Scene 1 после GENERATE BEFORE, стык «Before 1 → Scene 1» станет монтажной склейкой.
 
 Seam Lab проверяет исходные стыки сохранённых сцен с текущими Repair audio/video seams. Обычные Trim, Loop, Color drift и эффекты RTX здесь не применяются; итог монтажа проверьте в экспорте. Исключение для Before: начало Scene 1 определяет привязку Before и учитывается. Выбор альтернативного тейка делает следующие сцены pending — это отличается от Bridge и REPLACE SELECTED.
 
@@ -398,6 +408,16 @@ RefMod-инструменты адаптированы из [ComfyUI-MiniMaxH3Mo
 ---
 
 # EN · LongForge 8.0 — quick start
+
+**8.0.4 · Project checks.** Restart ComfyUI and press **Ctrl+F5** after updating. Before a long queue, open **Check project** to read headers and look for missing dependencies. **Verify files** also reads saved takes and Retake files and compares available SHA-256 hashes. This can take time on long films. Neither check deletes files. Files without a previous checksum cannot be verified against their original contents. The size at 20 Mb/s is an example.
+
+**Recovery.** After losing head.json, use **Recover project** and review the start of the film. New journal entries link to the saved Before chain. For older projects, check the selection in **Saved chains**. Save your workflow to keep drafts. Restore damaged Retake files from backup before **Clean unused**. **Continue here** keeps Trim In and limits Trim Out to the new end.
+
+Video import uses two passes without a full temporary RGB file. Allow about 14.65 MiB per minute for stereo audio plus space for latents. Audio references retain gaps in timestamps. Repeat exports with Color drift or Loop BEST MATCH can reuse measurements in memory. The final video is encoded afresh.
+
+**Compact Retake storage** is off by default. To try it on a copy of your project, set `LONGFORGE_COMPACT_RETAKE=1` before starting ComfyUI. New edits use lossless byte packing. Version 8.0.3 cannot read these edits. Disabling the switch affects future writes only. 8.0.4 reads both formats.
+
+**API clients.** Before reset_film or delete_film, POST name, action and revision (null without an active revision) to `/longforge_unified/review_action`. Show the summary to the user. After confirmation, POST name, revision and the returned token to the chosen endpoint. Obtain fresh confirmation if the project has changed.
 
 **Retake Moment.** Select a saved, numbered base-resolution scene. Choose Action → RETAKE MOMENT and open Preview scene. In the Retake panel next to the preview, drag across the frame strip, enter the inclusive frame numbers or use the playhead buttons. Keep the first visible frame and the last four frames for the joins. Write the action and click Generate retake. Use Preview scene to review, EXPORT FILM to deliver, and Undo last retake to revert. The saved soundtrack is used.
 
@@ -639,7 +659,7 @@ Saved scenes stay; only pending editor cards are replaced. If more pending cards
 
 **Seam Lab** builds saved-join previews and compares compatible A/B takes. Selecting another take makes later scenes pending; the previous version remains in Saved chains. Before joins (“Before k → …”) can be previewed but have no alternative takes.
 
-**Trim for export**, below the preview: **Set In / Set Out at playhead** mark the first/last included frames; **Apply trim** saves the range. **EXPORT FILM → Run** cuts video and audio together. **Reset trim** restores the full scene. Takes and continuation context stay complete. Trims belong to a take; a new take starts full length. Settings live in the project’s `export_trim.json`. Format is set in **19**; **NONE** omits recovery metadata, **RECOVERY** includes it. Changing the start of Scene 1 after GENERATE BEFORE turns the “Before 1 → Scene 1” join into a cut.
+**Trim for export**, below the preview: **Set In / Set Out at playhead** mark the first/last included frames; **Apply trim** saves the range. **EXPORT FILM → Run** cuts video and audio together. **Reset trim** restores the full scene. Takes and continuation context stay complete. Trims belong to a take. Continue here preserves Trim In and clamps Trim Out to the new length. Settings live in the project’s `export_trim.json`. Format is set in **19**; **NONE** omits recovery metadata, **RECOVERY** includes it. Changing the start of Scene 1 after GENERATE BEFORE turns the “Before 1 → Scene 1” join into a cut.
 
 Seam Lab checks original saved joins using the current Repair audio/video seams settings. Ordinary trims, Loop, Color drift and RTX effects are not applied there; inspect the edited final export too. Before is an exception: Scene 1's kept beginning determines its anchor and is accounted for. Selecting an alternative makes later scenes pending, unlike Bridge or REPLACE SELECTED.
 

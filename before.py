@@ -120,6 +120,8 @@ def carry(current, new_head, scene_one=None, changed=False):
     (the new film's Scene 1 reference) must equal the saved anchor; ``None``
     means the caller guarantees an unchanged Scene 1.
     """
+    if (current or {}).get('review_before') and not changed:
+        new_head['review_before'] = True
     state = (current or {}).get('before')
     if not isinstance(state, dict):
         return new_head
@@ -369,7 +371,7 @@ def status(name, head):
 
 
 def scene_status(name, index, revision=None, metadata_mode=None):
-    from .preview import available_preview_paths
+    from .preview import valid_preview, available_preview_paths
     head = project.read_head(name)
     if revision and head and revision != head['revision']:
         raise ValueError('Film changed. Refresh the project status and select the scene again.')
@@ -393,7 +395,7 @@ def scene_status(name, index, revision=None, metadata_mode=None):
             'overlap_frames': int(meta['before']['overlap_frames']), 'method': meta['before']['method'],
             'context_frames': 0, 'audio_reference_windows': [],
             'thumbnail': storage.media_reference(paths['thumbnail']) if paths['thumbnail'].is_file() else None,
-            'preview': storage.media_reference(paths['preview']) if paths['preview'].is_file() else None}
+            'preview': storage.media_reference(paths['preview']) if valid_preview(paths['preview']) else None}
 
 
 def thumbnails(name, revision):
@@ -496,10 +498,12 @@ def restore(name, take, revision):
         files = _ancestry(_file(take), metas, _file(scene_ref))
         if not files or _standalone(metas[files[-1]][0]):
             raise ValueError('This Before chain does not continue the active Scene 1.')
+        from . import integrity
+        known = integrity.checksums(name, head=head)
         chain = []
         with storage.fresh_digests():
             for file in files:
-                _, meta, ref = storage.read_take({'file': file}, streams=())
+                _, meta, ref = storage.read_take(integrity.reference(take if file == _file(take) else file, known), streams=())
                 chain.append((ref, meta))
             verify_contents(chain, (scene_ref, scene_meta))
         state = head_state(head)
@@ -517,8 +521,43 @@ def restore(name, take, revision):
                 story.append(item)
         state.update(story=story, take=chain[-1][0], cursor=len(chain), anchor=scene_ref)
         head = dict(head, revision=uuid.uuid4().hex, before=state)
+        head.pop('review_before', None)
         project.write_head(name, head, 'restore before chain')
         return project.status(name)
+
+
+def restore_journal(name, recovered, scene_one, known):
+    """Recover only the recorded branch. Never guess between multiple lead-ins."""
+    from . import integrity
+    entry = next((e for e in reversed(project.read_history(name))
+                  if _file(e.get('take')) == _file(recovered['take'])), {})
+    state = entry.get('before')
+    if not state:
+        if 'before' not in entry or entry.get('review_before'):
+            metas, damaged = _scan(name)
+            if damaged or any(_file(m['before']['anchor']) == _file(scene_one[0]) for m, _ in metas.values()):
+                recovered['review_before'] = True
+        return
+    try:
+        if (not isinstance(state, dict) or type(state.get('cursor')) is not int
+                or not 1 <= state['cursor'] <= MAX_STORY or not same_ref(state.get('anchor'), scene_one[0])):
+            raise ValueError('Invalid Before journal entry')
+        branch = dict(state, schema=SCHEMA, story=[])
+        branch['take'] = integrity.reference(branch['take'], known)
+        with storage.fresh_digests():
+            chain = active_chain(name, dict(recovered, before=branch), verify=True)
+            integrity.verify_known(chain, known)
+            verify_contents(chain, scene_one)
+        for index, (_, meta) in enumerate(chain, 1):
+            item = {'name': meta.get('label') or label(index), 'prompt': ''}
+            project._restore_scene_provenance(item, meta.get('provenance') or {})
+            branch['story'].append(item)
+        if validate_head_state(branch):
+            raise ValueError('Invalid recovered Before cards')
+        recovered['before'] = branch
+    except (KeyError, TypeError, ValueError, OSError) as exc:
+        LOG.warning('Review Before versions in Saved chains: %s', exc)
+        recovered['review_before'] = True
 
 
 def orphan_groups(name, head, kept_scenes=()):
@@ -603,11 +642,11 @@ def make_job(name, action, run_mode, story, before_story, before_scene, head):
 
 def required_models(job, metadata_mode='RECOVERY'):
     if job['action'] in ('PREVIEW SELECTED',):
-        from .preview import available_preview_paths
+        from .preview import valid_preview, available_preview_paths
         chain = active_chain(job['name'], job['head'])
         ref, _ = chain[job['before']['scene'] - 1]
         # The same file preview() looks for: a preview cached for the other metadata mode does not count.
-        return [] if available_preview_paths(ref, metadata_mode)['preview'].is_file() else ['video_vae', 'audio_vae']
+        return [] if valid_preview(available_preview_paths(ref, metadata_mode)['preview']) else ['video_vae', 'audio_vae']
     if job['before']['indices']:
         return ['model', 'clip', 'video_vae', 'audio_vae']
     return ['video_vae', 'audio_vae'] if job.get('export_when_done') else []
@@ -1201,7 +1240,7 @@ def run(job, video, settings, model=None, clip=None, video_vae=None, audio_vae=N
 
 def preview(job, video_vae, audio_vae, crf=18, metadata_mode='RECOVERY', status=None):
     """PREVIEW SELECTED on a Before card: decode only that scene (its hidden ending removed)."""
-    from .preview import available_preview_paths, preview_scene
+    from .preview import valid_preview, available_preview_paths, preview_scene
     from .version import VERSION
     index = job['before']['scene']
     chain = active_chain(job['name'], job['head'])
@@ -1211,7 +1250,7 @@ def preview(job, video_vae, audio_vae, crf=18, metadata_mode='RECOVERY', status=
         status('Preparing scene preview', label(index))
     ref, meta = chain[index - 1]
     path = available_preview_paths(ref, metadata_mode)['preview']
-    if not path.is_file():
+    if not valid_preview(path):
         latent, meta, ref = storage.load_output_latent(ref)
         path = preview_scene(latent, video_vae, audio_vae, ref, 0, crf, meta, metadata_mode,
                              tail=int(meta['before']['overlap_frames']))

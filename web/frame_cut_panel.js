@@ -33,7 +33,7 @@ export function setupFrameCut({api,video,getState,busy,accept,report}) {
             const proposal=await post(body);
             if(disposed||!same(state,getState()))throw Error('The saved film changed. Refresh the project and choose the frame again.');
             if(proposal.unchanged){report('This is the ordinary film endpoint. Add a + Scene card, write its prompt and run GENERATE NEXT.');return;}
-            const question=`Keep scene ${state.scene} through frame ${proposal.frame+1} (${proposal.time_seconds.toFixed(3)} s)? Video and audio are shortened together. ${proposal.later_scenes?`The next ${proposal.later_scenes} scenes become pending. `:''}The original film remains in Saved chains.`;
+            const question=`Keep scene ${state.scene} through frame ${proposal.frame+1} (${proposal.time_seconds.toFixed(3)} s)? Video and audio are shortened together. Trim In stays in place. Trim Out is limited to the new end. ${proposal.later_scenes?`The next ${proposal.later_scenes} scenes become pending. `:''}The original film remains in Saved chains.`;
             video.currentTime=proposal.time_seconds;
             if(!window.confirm(question))return;
             if(disposed||!same(state,getState()))throw Error('The saved film changed. Refresh the project and choose the frame again.');

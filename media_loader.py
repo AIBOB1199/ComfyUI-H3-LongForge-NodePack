@@ -277,57 +277,87 @@ def audio_lead_samples(container, first_frame, rate=32000):
     return round(lead * rate) if abs(lead) > AUDIO_LEAD_IGNORE else 0
 
 
+def aligned_audio(container, rate=32000):
+    """Yield stereo float32 blocks on the source clock. Keep resampling continuous
+    inside each segment, but flush the filter before a timestamp discontinuity.
+    Always round absolute offsets, never individual packet durations.
+    """
+    import av
+    from fractions import Fraction
+    resampler = None
+    start = expected = None
+    cursor = written = 0
+
+    def accept(output):
+        nonlocal cursor, written
+        data = output.to_ndarray()
+        while written < cursor:
+            _check_interrupt()
+            count = min(rate, cursor - written)
+            written += count
+            yield np.zeros((2, count), dtype=np.float32)
+        skip = max(0, written - cursor)
+        cursor += data.shape[-1]
+        if skip < data.shape[-1]:
+            written = cursor
+            yield data[:, skip:]
+
+    for frame in container.decode(container.streams.audio[0]):
+        _check_interrupt()
+        pts = frame.pts * Fraction(frame.time_base) if frame.pts is not None and frame.time_base else None
+        if resampler is None:
+            cursor = audio_lead_samples(container, frame, rate)
+            expected = Fraction(cursor, rate)
+        if start is None and pts is not None:
+            start = pts - expected
+        at = pts - start if pts is not None else expected
+        # Tolerate alternating rounded timestamps in WebM/MKV.
+        if abs(at - expected) > max(Fraction(1, 1000), Fraction(2, rate)):
+            for out in resampler.resample(None):
+                yield from accept(out)
+            resampler = None
+            cursor = round(at * rate)
+            expected = at
+        if resampler is None:
+            resampler = av.AudioResampler(format='fltp', layout='stereo', rate=rate)
+        expected += Fraction(frame.samples, frame.sample_rate)
+        frame.pts = None
+        for out in resampler.resample(frame):
+            yield from accept(out)
+    if resampler is not None:
+        for out in resampler.resample(None):
+            yield from accept(out)
+        if not written:
+            # Decoded audio ended before video time zero.
+            yield np.empty((2, 0), dtype=np.float32)
+
+
 def load_audio(path, start=0, end=0, optional=False):
     import av
     rate, cursor, retained, parts = 32000, 0, 0, []
     first = round(start * rate)
     stop = round(end * rate) if end else None
-    def accept(frame):
-        nonlocal cursor, retained
-        samples = frame.to_ndarray()
-        if cursor > 0 and not parts and retained == 0 and first < cursor:
-            # Silence from the selected start up to the delayed soundtrack.
-            silence = min(cursor, stop) - first if stop is not None else cursor - first
-            if silence > 0:
-                if silence > rate * MAX_AUDIO_SECONDS:
-                    raise ValueError(f'H3 reference audio clips are limited to {MAX_AUDIO_SECONDS} s. Shorten End or use Follow scenes.')
-                retained += silence
-                parts.append(np.zeros((samples.shape[0], silence), dtype=samples.dtype))
-        left = max(0, first-cursor)
-        right = min(samples.shape[-1], stop-cursor) if stop is not None else samples.shape[-1]
-        if right > left:
-            retained += right - left
-            if retained > rate * MAX_AUDIO_SECONDS:
-                raise ValueError(f'H3 reference audio clips are limited to {MAX_AUDIO_SECONDS} s. Shorten End or use Follow scenes.')
-            parts.append(samples[:, left:right].copy())
-        cursor += samples.shape[-1]
     with av.open(str(path)) as container:
         if not container.streams.audio:
             if optional:
                 return None
             raise ValueError('This reference has no audio stream')
-        stream = container.streams.audio[0]
-        resampler = av.AudioResampler(format='fltp', layout='stereo', rate=rate)
-        lead = None
-        for frame in container.decode(stream):
-            _check_interrupt()
-            if lead is None:
-                # The soundtrack's own delay: silence before it, or the part before the video dropped.
-                lead = audio_lead_samples(container, frame, rate)
-                cursor = lead
-            frame.pts = None
-            for output in resampler.resample(frame):
-                accept(output)
+        for samples in aligned_audio(container, rate):
+            left = max(0, first - cursor)
+            right = min(samples.shape[-1], stop - cursor) if stop is not None else samples.shape[-1]
+            if right > left:
+                retained += right - left
+                if retained > rate * MAX_AUDIO_SECONDS:
+                    raise ValueError(f'H3 reference audio clips are limited to {MAX_AUDIO_SECONDS} s. Shorten End or use Follow scenes.')
+                parts.append(samples[:, left:right].copy())
+            cursor += samples.shape[-1]
             if stop is not None and cursor >= stop:
                 break
-        for output in resampler.resample(None):
-            accept(output)
     if not parts:
         if optional:
             return None
         raise ValueError('No audio samples in the selected range. Check Start and End.')
-    wave = np.concatenate(parts, axis=1)
-    return {'waveform': torch.from_numpy(wave).unsqueeze(0), 'sample_rate': rate}
+    return {'waveform': torch.from_numpy(np.concatenate(parts, axis=1)).unsqueeze(0), 'sample_rate': rate}
 
 
 def _has_audio(path):

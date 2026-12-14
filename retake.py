@@ -160,7 +160,7 @@ def compose(images, ref):
             raise ValueError('Retake asset is missing, damaged or has a different frame count.')
         with np.load(path, allow_pickle=False) as pixels:
             for offset, index in enumerate(range(edit['first'], edit['stop'])):
-                frame = pixels[str(offset)]
+                frame = unpack_frame(pixels[str(offset)])
                 if frame.shape != tuple(images[index].shape) or frame.dtype != np.float32:
                     raise ValueError('Retake pixels do not match the saved scene geometry.')
                 if isinstance(images, np.ndarray):
@@ -168,6 +168,14 @@ def compose(images, ref):
                 else:
                     images[index].copy_(images.new_tensor(frame))
     return images
+
+
+def unpack_frame(frame):
+    import numpy as np
+    # 8.0.3 and earlier saved ordinary float32 HWC arrays.
+    if frame.dtype == np.uint8 and frame.ndim == 4 and frame.shape[0] == 4:
+        return np.ascontiguousarray(frame.transpose(1, 2, 3, 0)).view('<f4')[..., 0].astype(np.float32, copy=False)
+    return frame
 
 
 def save_pixels(root, images, check_interrupt):
@@ -178,11 +186,18 @@ def save_pixels(root, images, check_interrupt):
         path = Path(tmp.name)
     try:
         with zipfile.ZipFile(path, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=1) as archive:
+            compact = os.environ.get('LONGFORGE_COMPACT_RETAKE') == '1'
+            if compact:
+                archive.comment = b'longforge.retake.byteplanes.v1'
             for i, frame in enumerate(images):
                 check_interrupt()
                 with archive.open(f'{i}.npy', 'w') as output:
                     array = frame.detach().float().cpu().numpy() if hasattr(frame, 'detach') else frame
-                    np.save(output, np.asarray(array, dtype=np.float32), allow_pickle=False)
+                    # Group bytes of equal significance. No rounding or colour conversion.
+                    array = np.ascontiguousarray(array, dtype='<f4')
+                    if compact:
+                        array = np.ascontiguousarray(array.view(np.uint8).reshape(*array.shape, 4).transpose(3, 0, 1, 2))
+                    np.save(output, array, allow_pickle=False)
         with path.open('rb+') as handle:
             os.fsync(handle.fileno())
         digest = storage.digest(path)

@@ -38,28 +38,36 @@ def catalogue(name, revision):
     head = project.read_head(name)
     if not head or head['revision'] != revision:
         raise ValueError('The saved film changed. Reopen Seam Lab.')
-    active = [project.scene_take(name, head, i) for i in range(1, head['cursor'] + 1)]
-    padding = project.source_padding(name, head)
+    # Request-local index. Keep project revisions independent.
+    metas, _ = project._scan_takes(name)
+    active = []
+    ref = head['take']
+    seen = set()
+    for _ in range(head['cursor']):
+        file = _file(ref)
+        if file in seen or file not in metas:
+            raise ValueError('Incomplete or damaged active chain. Check project or use Saved chains.')
+        seen.add(file)
+        meta = metas[file][0]
+        if (meta.get('provenance') or {}).get('continuation_cut'):
+            storage.decode_source_reference(ref)
+        active.append((ref, meta))
+        ref = meta.get('parent')
+    active.reverse()
+    padding = int(head.get('source_padding_frames', project._padding_of(active[0][1])))
     joins = []
-    # Header-only history scan, only when the user opens this panel.
-    history = []
-    for path in (project.project_dir(name) / 'takes').glob('*.safetensors'):
-        try:
-            ref = {'file': path.relative_to(storage.output_root()).as_posix()}
-            history.append((path.stat().st_mtime_ns, ref, storage.read_take_header(ref)))
-        except (OSError, ValueError, KeyError):
+    groups = {}
+    for file, (meta, _) in sorted(metas.items(), key=lambda it: it[1][1], reverse=True):
+        if (meta.get('provenance') or {}).get('hq_standalone'):
             continue
-    history.sort(key=lambda item: item[0], reverse=True)
+        key = (_file(meta.get('parent')), int(meta['timeline'].get('continuation_depth', 0)))
+        groups.setdefault(key, []).append(({'file': file}, meta))
     for scene in range(2, len(active) + 1):
         parent, _ = active[scene - 2]
         ref, meta = active[scene - 1]
         candidates = []
-        for _, candidate, m in history:
-            if (m.get('provenance') or {}).get('hq_standalone'):
-                continue   # leftover temporary HQ SELECTED take: compatible_take rejects it
-            if (_file(m.get('parent')) == _file(parent) and
-                    int(m['timeline']['continuation_depth']) == scene - 1 and
-                    _file(candidate) != _file(ref)):
+        for candidate, m in groups.get((_file(parent), scene - 1), ()):
+            if _file(candidate) != _file(ref):
                 candidates.append({'take': candidate, 'take_id': m['take_id'],
                     'label': m.get('label', ''), 'seed': (m.get('provenance') or {}).get('sampling', {}).get('actual_seed',
                         (m.get('provenance') or {}).get('sampling', {}).get('seed')),
@@ -83,7 +91,10 @@ def compatible_take(name, head, scene, candidate):
     path = storage.resolve_file(_file(candidate))
     if path.parent != project.project_dir(name) / 'takes':
         raise ValueError('The selected take belongs to another project.')
-    _, meta, ref = storage.read_take(candidate, streams=())
+    from . import integrity
+    normalized = path.relative_to(storage.output_root()).as_posix()
+    candidate = dict(candidate, file=normalized) if isinstance(candidate, dict) else normalized
+    _, meta, ref = storage.read_take(integrity.reference(candidate, integrity.checksums(name, head=head)), streams=())
     if (meta.get('provenance') or {}).get('hq_standalone'):
         raise ValueError('This is a temporary standalone HQ clip, not a film take. Use HQ SAVED FILM.')
     parent, parent_meta = project.scene_take(name, head, scene - 1)

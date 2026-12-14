@@ -38,11 +38,11 @@ def sample_boundary(frame, offset_seconds=0, offset_frames=0):
 
 def pcm_cache(path, signature):
     import av
-    from .media_loader import _check_interrupt, audio_lead_samples
+    from .media_loader import _check_interrupt, aligned_audio
     if source_signature(path) != signature:
         raise ValueError(f'{path.name}: source audio changed. Run the workflow again to reload it.')
-    # v2: a video file's soundtrack keeps its start delay (caches from v1 are rebuilt).
-    key = hashlib.sha256(json.dumps(['longforge-pcm-f32le-v2', str(path), signature]).encode()).hexdigest()
+    # v3 includes internal timeline gaps and overlapping timestamp repairs.
+    key = hashlib.sha256(json.dumps(['longforge-pcm-f32le-v3', str(path), signature]).encode()).hexdigest()
     root = Path(folder_paths.get_temp_directory()) / 'h3_longforge_audio'
     final = root / (key + '.pcm')
     # A separate name marks an intentionally empty result. An empty ordinary PCM
@@ -58,44 +58,14 @@ def pcm_cache(path, signature):
         with os.fdopen(fd, 'wb') as out, av.open(str(path)) as container:
             if not container.streams.audio:
                 raise ValueError(f'{path.name}: no audio stream')
-            resampler = av.AudioResampler(format='fltp', layout='stereo', rate=RATE)
-            skip, lead, decoded_samples = 0, None, 0
-            def write(frame):
-                nonlocal skip, decoded_samples
-                samples = frame.to_ndarray().T
-                decoded_samples += samples.shape[0]
-                if skip:
-                    dropped = min(skip, samples.shape[0])
-                    samples, skip = samples[dropped:], skip - dropped
-                out.write(np.asarray(samples, dtype='<f4', order='C').tobytes())
-            for frame in container.decode(container.streams.audio[0]):
-                _check_interrupt()
-                if lead is None:
-                    # The cache starts at the film clock's zero: silence before a delayed
-                    # soundtrack, or the part before the video dropped.
-                    lead = audio_lead_samples(container, frame, RATE)
-                    if lead > 0:
-                        # Bound working memory to one second, even for a long gap.
-                        silence = bytes(min(lead, RATE) * FRAME_BYTES)
-                        remaining = lead
-                        while remaining:
-                            _check_interrupt()
-                            count = min(remaining, RATE)
-                            out.write(silence[:count * FRAME_BYTES])
-                            remaining -= count
-                    skip = max(0, -lead)
-                frame.pts = None
-                for output in resampler.resample(frame):
-                    write(output)
-            for output in resampler.resample(None):
-                write(output)
-            if out.tell() == 0:
-                if decoded_samples and lead is not None and lead < 0:
-                    # Audio existed, but all of it was before the first video
-                    # frame. read_window pads this valid empty track with silence.
-                    final = silent
-                else:
-                    raise ValueError(f'{path.name}: no decoded audio samples')
+            decoded = False
+            for block in aligned_audio(container, RATE):
+                decoded = True
+                out.write(np.asarray(block.T, dtype='<f4', order='C').tobytes())
+            if not decoded:
+                raise ValueError(f'{path.name}: no decoded audio samples')
+            if not out.tell():
+                final = silent
         if source_signature(path) != signature:
             raise ValueError(f'{path.name}: audio changed while preparing it. Run the workflow again.')
         _check_interrupt()

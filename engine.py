@@ -211,9 +211,9 @@ def required_models(job, metadata_mode='RECOVERY'):
     if job['action'] == 'IMPORT VIDEO':
         return ['video_settings', 'source_video', 'video_vae', 'audio_vae']
     if job['action'] == 'PREVIEW SELECTED':
-        from .preview import available_preview_paths
+        from .preview import valid_preview, available_preview_paths
         ref, _ = project.scene_take(job['name'], job['head'], job['selected_scene'])
-        return [] if available_preview_paths(ref, metadata_mode)['preview'].is_file() else ['video_vae', 'audio_vae']
+        return [] if valid_preview(available_preview_paths(ref, metadata_mode)['preview']) else ['video_vae', 'audio_vae']
     if job['action'] in ('EXPORT FILM', 'SEAM LAB'):
         return ['video_vae', 'audio_vae']
     if job.get('export_when_done') and job.get('head') and not job['indices']:
@@ -638,12 +638,12 @@ def _run(job, video, settings, model=None, clip=None, video_vae=None, audio_vae=
                 'kind': 'seam_lab', 'version': VERSION, 'seam_lab': manifest,
                 'summary': f"Seam Lab: {len(manifest['joins'])} join preview(s) ready"}
     if job['action'] == 'PREVIEW SELECTED':
-        from .preview import available_preview_paths
+        from .preview import valid_preview, available_preview_paths
         index = job['selected_scene']
         phase('Preparing scene preview', index)
         ref, meta = project.scene_take(name, head, index)
         path = available_preview_paths(ref, metadata_mode)['preview']
-        if not path.is_file():
+        if not valid_preview(path):
             latent, meta, ref = storage.load_output_latent(ref)
             path = preview_scene(latent, video_vae, audio_vae, ref, meta.get('context_frames', 0), crf, meta, metadata_mode)
         return {'project': name, 'head': head, 'preview': str(path), 'timings': [],

@@ -1,5 +1,6 @@
 """One persistent preview per immutable take, with closed media/file handles."""
 import hashlib
+from functools import lru_cache
 import os
 import subprocess
 import tempfile
@@ -26,12 +27,50 @@ def cached_preview_paths(ref, metadata_mode=None):
             'poster': root / (stem + '.first.jpg')}
 
 
+@lru_cache(maxsize=256)
+def _readable_clip(identity):
+    import av
+    path, _, _, size, *_ = identity
+    # Skip over MP4 atoms without loading mdat. Fast-start MP4s may still
+    # decode the first frame after the tail has been truncated.
+    with open(path, 'rb') as src:
+        while src.tell() < size:
+            pos = src.tell()
+            header = src.read(8)
+            if len(header) != 8:
+                return False
+            length = int.from_bytes(header[:4], 'big')
+            if length == 1:
+                length = int.from_bytes(src.read(8), 'big')
+            elif length == 0:
+                length = size - pos
+            if length < src.tell() - pos or pos + length > size:
+                return False
+            src.seek(pos + length)
+    with av.open(path, format='mp4') as clip:
+        if not clip.streams.video:
+            return False
+        clip.streams.video[0].thread_count = 1
+        return next(clip.decode(video=0), None) is not None
+
+
+def valid_preview(path):
+    try:
+        if path.is_symlink() or not path.is_file():
+            return False
+        storage.media_reference(path)
+        identity = storage._digest_key(path)
+        return identity[3] > 8 and _readable_clip(identity)
+    except (OSError, ValueError, RuntimeError, EOFError, OverflowError):
+        return False
+
+
 def available_preview_paths(ref, metadata_mode=None):
     paths = cached_preview_paths(ref, metadata_mode)
     if metadata_mode is not None:
         return paths
     variants = [cached_preview_paths(ref, mode) for mode in ('NONE', 'RECOVERY')]
-    existing = [item for item in [paths, *variants] if item['preview'].is_file()]
+    existing = [item for item in [paths, *variants] if valid_preview(item['preview'])]
     if existing:
         return max(existing, key=lambda item: item['preview'].stat().st_mtime_ns)
     project = paths['preview'].parent.parent
@@ -41,7 +80,7 @@ def available_preview_paths(ref, metadata_mode=None):
         old = legacy / path.name
         if not path.is_file() and old.is_file():
             paths[kind] = old
-    if paths['preview'].is_file():
+    if valid_preview(paths['preview']):
         paths['poster'] = paths['preview'].with_suffix('.first.jpg')
     return paths
 
@@ -101,7 +140,7 @@ def scene_thumbnail(ref):
             if _valid_first_frame(candidate):
                 return candidate
         source = paths['preview']
-        if not source.is_file():
+        if not valid_preview(source):
             return None
         storage.media_reference(source)
         ffmpeg = resolve_ffmpeg()
@@ -126,7 +165,7 @@ def scene_thumbnail(ref):
 
 def preview_scene(latent, video_vae, audio_vae, ref, overlap, crf=20, meta=None, metadata_mode='RECOVERY', capture_base_frame=None, tail=0):
     existing = available_preview_paths(ref, metadata_mode)['preview']
-    if existing.is_file():
+    if valid_preview(existing):
         scene_thumbnail(ref)
         return existing
     video, audio, timeline = storage.validate_latent(latent)
@@ -191,6 +230,10 @@ def preview_scene(latent, video_vae, audio_vae, ref, overlap, crf=20, meta=None,
             try:
                 storage.publish_once(source, target)
             except FileExistsError:
-                # Another request finished this immutable preview first.
-                pass
+                if target == final and not valid_preview(final):
+                    if target.is_symlink():
+                        raise ValueError('Invalid preview cache location.')
+                    os.replace(source, target)
+        if not valid_preview(final):
+            raise ValueError('Could not create a readable scene preview.')
     return final
