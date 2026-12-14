@@ -64,6 +64,11 @@ def _selection(body: dict):
               'end_frame':timeline['start_frame']+keep, 'later_scenes':head['cursor']-scene,
               'unchanged':keep==frames and scene==head['cursor'], 'revision':revision, 'take':ref,
               'required_source_frames':required}
+    from .export.trim import scene_settings
+    trim = scene_settings(project.project_dir(name), ref, meta)
+    if keep - hidden <= trim['in_frame']:
+        raise ValueError('Continue here would remove the entire kept range. Choose a later frame or reset Trim In.')
+    result['trim_revision'] = trim['revision']
     if next_audio is not None:result['next_audio']=next_audio
     # The confirm token binds the displayed snap, scene, immutable source and head.
     result['token'] = hashlib.sha256(json.dumps(result,sort_keys=True).encode()).hexdigest()
@@ -124,7 +129,8 @@ def apply(body: dict) -> dict:
         story = copy.deepcopy(head.get('story') or [])
         label = f"Scene {choice['scene']} · frame {choice['frame']+1}"
         new_head = project.commit(name, head, latent, label, choice['scene'], story, provenance,
-                                  hashlib.sha256(json.dumps(story,ensure_ascii=False,sort_keys=True).encode()).hexdigest())
+                                  hashlib.sha256(json.dumps(story,ensure_ascii=False,sort_keys=True).encode()).hexdigest(),
+                                  trim_source=(ref, meta))
         if choice['scene'] == 1:
             # The beginning of Scene 1 is unchanged: its saved Before scenes stay in the film.
             from .before import keep_after_scene_one_cut

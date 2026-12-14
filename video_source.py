@@ -1,8 +1,8 @@
-"""Ordinary-video import: disk-backed pixels, native VAE calls, immutable cache."""
+"""Ordinary-video import: streamed pixels, native VAE calls, immutable cache."""
 from pathlib import Path
 import hashlib
-import json
 import math
+import json
 import shutil
 import subprocess
 import tempfile
@@ -101,6 +101,62 @@ def _command(command, log_path):
             if proc.poll() is None:
                 proc.kill(); proc.wait(timeout=10)
 
+def _stream_video(command, work, actual, total, width, height, video_vae):
+    """One 124-frame RGB buffer. Carry 5 frames across adjacent H3 windows."""
+    from concurrent.futures import ThreadPoolExecutor, wait
+
+    def fill(pipe, block):
+        target = memoryview(block).cast('B')
+        while target:
+            got = pipe.readinto(target)
+            if not got:
+                raise ValueError('Source video ended before its counted frames. Check the file and retry.')
+            target = target[got:]
+
+    pieces = []
+    buffer = np.empty((min(total, 124), height, width, 3), dtype=np.uint8)
+    with (work / 'video.log').open('w+b') as log, ThreadPoolExecutor(max_workers=1) as pool:
+        proc = subprocess.Popen(command + ['-pix_fmt', 'rgb24', '-f', 'rawvideo', 'pipe:1'],
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=log)
+        try:
+            for start in range(0, total, 119):
+                _interrupt()
+                length = min(124, total - start)
+                carry = 5 if start else total - actual
+                if start:
+                    buffer[:5] = buffer[119:124]
+                read = pool.submit(fill, proc.stdout, buffer[carry:length])
+                while not wait([read], timeout=.2).done:
+                    _interrupt()
+                read.result()
+                if not start and carry:
+                    buffer[:carry] = buffer[carry]
+                image = torch.from_numpy(buffer[:length]).float().div_(255)
+                latent = video_vae.encode(image)
+                expected = video_steps_for_pixel_frames(length)
+                if latent.ndim != 5 or tuple(latent.shape[:2]) != (1, 24) or latent.shape[2] != expected:
+                    raise ValueError('Source import needs a compatible native H3 video VAE')
+                last = start + length == total
+                pieces.append((latent if last else latent[:, :, :-2]).detach().cpu().contiguous().clone())
+                del image, latent
+                if last:
+                    break
+            end = pool.submit(proc.stdout.read, 1)
+            while not wait([end], timeout=.2).done:
+                _interrupt()
+            if end.result():
+                raise ValueError('The source frame count changed during import. Retry.')
+            if proc.wait(timeout=30):
+                log.seek(0)
+                raise RuntimeError('Source conversion failed: ' + log.read().decode(errors='replace')[-2400:])
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=10)
+            proc.stdout.close()
+    return torch.cat(pieces, 2)
+
+
 def encode(filename, width, height, video_vae, audio_vae, fit='CONTAIN'):
     path, info = resolve_media(filename), probe(filename)
     ffmpeg = resolve_ffmpeg()
@@ -110,37 +166,29 @@ def encode(filename, width, height, video_vae, audio_vae, fit='CONTAIN'):
         raise ValueError('Source import requires the H3 32000 Hz audio VAE')
     with tempfile.TemporaryDirectory(prefix='longforge-import-', dir=storage.temp_root()) as work:
         work = Path(work)
-        estimate = math.ceil(info['seconds'] * 24) * width * height * 3
+        identity = storage._digest_key(path)
+        # Count actual output frames even for VFR. Padding belongs at the start,
+        # so a duration estimate cannot replace this pass.
+        progress = work / 'count.txt'
+        base = [ffmpeg, '-hide_banner', '-loglevel', 'error', '-y', '-i', str(path), '-map', '0:v:0', '-an']
+        _command(base + ['-vf', 'setpts=PTS-STARTPTS,fps=24', '-progress', str(progress),
+                         '-f', 'null', '-'], work / 'count.log')
+        actual = 0
+        with progress.open(encoding='utf-8') as report:
+            for line in report:
+                if line.startswith('frame='):
+                    actual = int(line.split('=', 1)[1])
+        if actual < 1:
+            raise ValueError('Source did not decode into complete video frames')
+        total = max(5, actual)
+        total += (5 - total) % 17
+        leading = total - actual
+        estimate = audio_latent_boundary(total) * 800 * 8 if info['has_audio'] else 0
         if shutil.disk_usage(work).free < estimate * 1.15 + 64 * 1024**2:
-            raise ValueError('Not enough temporary disk space for source import. Reduce source duration or canvas size.')
+            raise ValueError('Not enough temporary disk space for source audio.')
         vf = (f'setpts=PTS-STARTPTS,fps=24,scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2'
               if fit == 'CONTAIN' else f'setpts=PTS-STARTPTS,fps=24,scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}')
-        raw = work / 'video.rgb'
-        _command([ffmpeg, '-hide_banner', '-loglevel', 'error', '-y', '-i', str(path), '-map', '0:v:0',
-                  '-vf', vf, '-an', '-pix_fmt', 'rgb24', '-f', 'rawvideo', str(raw)], work / 'video.log')
-        size = raw.stat().st_size; frame_bytes = width * height * 3
-        if not size or size % frame_bytes:
-            raise ValueError('Source did not decode into complete video frames')
-        actual = size // frame_bytes
-        total = max(5, actual); total += (5 - total) % 17
-        leading = total - actual
-        pixels = np.memmap(raw, dtype=np.uint8, mode='r', shape=(actual, height, width, 3))
-        pieces = []
-        try:
-            for start in range(0, total, 119):
-                _interrupt(); end = min(start + 124, total)
-                indices = np.clip(np.arange(start, end) - leading, 0, actual - 1)
-                image = torch.from_numpy(np.array(pixels[indices], copy=True)).float() / 255
-                latent = video_vae.encode(image)
-                expected = video_steps_for_pixel_frames(end - start)
-                if latent.ndim != 5 or tuple(latent.shape[:2]) != (1, 24) or latent.shape[2] != expected:
-                    raise ValueError('Source import needs a compatible native H3 video VAE')
-                pieces.append((latent if end == total else latent[:, :, :-2]).detach().cpu().contiguous().clone())
-                del image, latent
-                if end == total: break
-        finally:
-            pixels._mmap.close()
-        video = torch.cat(pieces, 2); del pieces
+        video = _stream_video(base + ['-vf', vf], work, actual, total, width, height, video_vae)
         tokens = audio_latent_boundary(total); sample_count = tokens * 800
         if info['has_audio']:
             audio_path = work / 'audio.f32'
@@ -170,6 +218,8 @@ def encode(filename, width, height, video_vae, audio_vae, fit='CONTAIN'):
             audio = encode_source_audio(audio_vae, read_waveform, sample_count)
         finally:
             if array is not None: array._mmap.close()
+        if storage._digest_key(path) != identity:
+            raise ValueError('The source file changed during import. Retry.')
         if tuple(audio.shape) != (1, 32, 2, tokens):
             raise ValueError('Source audio VAE returned a duration incompatible with H3')
         import comfy.nested_tensor

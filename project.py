@@ -227,6 +227,12 @@ def _record_history(name, reason, head):
                       if isinstance(head['take'], dict) and head['take'].get('sha256') else {})} if head else None),
              'cursor': (head or {}).get('cursor', 0), 'end_frame': (head or {}).get('end_frame'),
              'label': (head or {}).get('label', '')}
+    # Record exact Before selection, including an explicit empty selection.
+    # Rebuild prompts from immutable takes rather than repeating the whole script.
+    state = (head or {}).get('before') or {}
+    if (head or {}).get('review_before'):
+        entry['review_before'] = True
+    entry['before'] = {key: state.get(key) for key in ('take', 'anchor', 'cursor')} if state.get('cursor') else None
     try:
         entries = (read_history(name) + [entry])[-HISTORY_LIMIT:]
         atomic_json(project_dir(name) / HISTORY_FILE, {'schema': 1, 'entries': entries})
@@ -339,7 +345,7 @@ def same_head(left, right):
     return (left or {}).get('revision') == (right or {}).get('revision')
 
 
-def commit(name, expected, latent, label, cursor, story, provenance, story_hash, *, shorten_parent=None):
+def commit(name, expected, latent, label, cursor, story, provenance, story_hash, *, shorten_parent=None, trim_source=None):
     with commit_lock(name):
         current = read_head(name)
         if not same_head(current, expected):
@@ -359,6 +365,10 @@ def commit(name, expected, latent, label, cursor, story, provenance, story_hash,
                 if int(cursor) == 2:
                     before_state = relink_scene_one(name, current, (short, short_meta), staged, 'Geiru Drop')
             ref, meta = storage.save_take(latent, name, label, provenance)
+            if trim_source:
+                from .export.trim import relink_ranges
+                staged.append(storage.resolve_file(ref))
+                relink_ranges(root, [(trim_source[0], ref, trim_source[1], meta)], shorten=True)
             if shortened:
                 from .export.trim import relink_ranges
                 staged.append(storage.resolve_file(ref))
@@ -429,6 +439,8 @@ def activate_take(name, revision, scene, candidate):
         # Verify ancestry, checksums and protected audio before changing head.
         with storage.fresh_digests():
             takes = storage.chain(ref)
+            from . import integrity
+            integrity.verify_known(takes, integrity.checksums(name, head=current))
             if len(takes) != scene:
                 raise ValueError('Candidate take chain has the wrong length.')
             audio, _ = assemble_audio(takes)
@@ -554,6 +566,8 @@ def saved_chains(name):
     metas, damaged = _scan_takes(name)
     parents = {_file(meta.get('parent')) for meta, _ in metas.values() if meta.get('parent')}
     active = (_ancestry(_file(head['take']), metas) if head else None) or []
+    from . import integrity
+    known = integrity.checksums(name, metas, head, include_before=False)
     last_active = {}
     for entry in read_history(name):
         file = _file(entry.get('take'))
@@ -588,7 +602,7 @@ def saved_chains(name):
             'created_at': meta.get('created_at'), 'modified_ns': mtime,
             'shared_scenes': shared, 'active': bool(active) and files == active,
             'extends_active': bool(active) and shared == len(active) and len(files) > len(active),
-            'last_active_at': last_active.get(file), 'different_scenes': prompts[:12],
+            'checksum_known': bool(known.get(file)), 'last_active_at': last_active.get(file), 'different_scenes': prompts[:12],
             'imported': bool(_padding_of(first) or (first.get('provenance') or {}).get('source_import')),
         })
     chains.sort(key=lambda c: (not c['active'], not c['extends_active'], -(c['created_at'] or 0)))
@@ -651,15 +665,20 @@ def _restore_pending(story, previous_cursor, restored):
     return pending
 
 
-def _verified_chain(name, take):
+def _verified_chain(name, take, known=None):
     from .export.streaming import assemble_audio
     path = storage.resolve_file(_file(take))
     if path.parent != project_dir(name) / 'takes':
         raise ValueError('The selected take belongs to another project.')
     reference = dict(take) if isinstance(take, dict) else {}
     reference['file'] = path.relative_to(storage.output_root()).as_posix()
+    from . import integrity
+    if known is None:
+        known = integrity.checksums(name)
+    reference = integrity.reference(reference, known)
     with storage.fresh_digests():   # recovery and cleanup re-read every file
         takes = storage.chain(reference)
+        integrity.verify_known(takes, known)
         if any((meta.get('provenance') or {}).get('hq_standalone') for _,meta in takes):
             raise ValueError('This is a temporary standalone HQ clip, not a restorable film chain. Use HQ SAVED FILM for a full film.')
         if any(storage.resolve_file(ref).parent != path.parent for ref, _ in takes):
@@ -770,11 +789,13 @@ def adopt_rc1(name, take=None):
         for file in ordered:
             if all(_file(ref) != file for ref in candidates):
                 candidates.append(known.get(file, {'file': file}))
+        from . import integrity
+        evidence = integrity.checksums(name, metas, head)
         takes, errors = None, []
         for reference in candidates:
             file = _file(reference)
             try:
-                takes = _verified_chain(name, reference)
+                takes = _verified_chain(name, reference, evidence)
                 break
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 errors.append(f'{Path(file).name}: {exc}')
@@ -789,6 +810,9 @@ def adopt_rc1(name, take=None):
         recovered = _head_for_chain(takes, base_story)
         from .before import carry
         carry(head, recovered, scene_one=takes[0][0])
+        if head is None:
+            from .before import restore_journal
+            restore_journal(name, recovered, takes[0], evidence)
         if damaged or replaced:
             _preserve_damaged_head(name, 'replaced' if replaced else 'damaged')
         write_head(name, recovered, 'recover')
@@ -835,7 +859,7 @@ def source_padding(name, head):
 
 
 def scene_status(name, index, revision=None, metadata_mode=None):
-    from .preview import available_preview_paths
+    from .preview import valid_preview, available_preview_paths
     head = read_head(name)
     if revision and head and revision != head['revision']:
         raise ValueError('Film changed. Refresh the project status and select the scene again.')
@@ -868,7 +892,7 @@ def scene_status(name, index, revision=None, metadata_mode=None):
             'context_frames': int(meta.get('context_frames',0)),
             'audio_reference_windows': provenance.get('audio_reference_windows', []),
             'thumbnail': storage.media_reference(paths['thumbnail']) if paths['thumbnail'].is_file() else None,
-            'preview': storage.media_reference(paths['preview']) if paths['preview'].is_file() else None}
+            'preview': storage.media_reference(paths['preview']) if valid_preview(paths['preview']) else None}
     from .retake import state as retake_state
     edit_state = retake_state(ref)
     status['retake_revision'] = edit_state['revision']
@@ -1084,7 +1108,7 @@ def collect_orphans(name, apply=False, include_chains=False, confirm=None):
         # two or more linked ones form a saved chain kept unless confirmed separately.
         from . import before as before_scenes
         before_keep, before_leftovers, before_protected, before_chains, before_damaged = before_scenes.orphan_groups(
-            name, head, kept_scenes=protected)
+            name, head, kept_scenes=protected | ({active[0]} if active and head.get("review_before") else set()))
         # A restorable Before chain also needs its numbered anchor, even when
         # that Scene 1 is the only take in an older numbered film.
         anchors = {chain['anchor'] for chain in before_chains if chain['anchor'] in metas}
@@ -1098,12 +1122,21 @@ def collect_orphans(name, apply=False, include_chains=False, confirm=None):
         protected.update(before_protected)
         chains.extend(before_chains)
         damaged.extend(before_damaged)
+        from . import integrity
+        known = integrity.checksums(name, metas, head)
+        with storage.fresh_digests():
+            errors, stale, _ = integrity.inspect_edits(name, metas, known, full=apply)
+        damaged.extend(errors)
+        if apply and errors:
+            raise ValueError(errors[0]['error'] + ' No files deleted. Run Check project.')
         partial = []
         for folder in (project_dir(name), project_dir(name) / 'takes', project_dir(name) / storage.BEFORE_DIR):
             if folder.is_dir():
                 partial.extend(p for p in folder.glob('.pending-*') if p.is_file())
         everything = leftovers + sorted(protected)
-        tokens = {'confirm': _token(everything), 'confirm_leftovers': _token(leftovers)}
+        cache_files = [str(p.name) for p in stale]
+        tokens = {'confirm': _token(everything + cache_files), 'confirm_leftovers': _token(leftovers + cache_files),
+                  'stale_previews': len(stale), 'stale_bytes': sum(p.stat().st_size for p in stale)}
         selected = everything if include_chains else leftovers
         if apply:
             if damaged:
@@ -1122,24 +1155,29 @@ def collect_orphans(name, apply=False, include_chains=False, confirm=None):
             if head:
                 # Header-only navigation is fast; destructive cleanup must also
                 # verify bodies before removing a possible recovery candidate.
-                _verified_chain(name, head['take'])
+                _verified_chain(name, head['take'], known)
             with storage.fresh_digests():
                 for file in keep | (protected if not include_chains else set()):
-                    storage.read_take({'file': file}, streams=())
+                    storage.read_take(integrity.reference(file, known), streams=())
                     if file in metas and (metas[file][0].get('provenance') or {}).get('continuation_cut'):
                         storage.decode_source_reference({'file': file}, verify=True)
             if include_chains and confirm != tokens['confirm']:
                 raise ValueError('The unused takes changed since they were reviewed. Review Clean unused again; nothing was deleted.')
             if not include_chains and confirm is not None and confirm != tokens['confirm_leftovers']:
                 raise ValueError('The unused takes changed since they were reviewed. Review Clean unused again; nothing was deleted.')
+            for cached in stale:
+                if not remove_path(cached):
+                    raise ValueError('Close the old Retake preview and try again. No saved take was deleted.')
+            removed_takes = 0
             for file in selected:
                 path = storage.resolve_file(file)
                 if not remove_path(path):
-                    raise ValueError(f'Could not remove {path.name}. The active film is unchanged; close open previews and retry.')
+                    raise ValueError(f'Could not remove {path.name}. Removed {removed_takes} take(s). The active film is unchanged.')
+                removed_takes += 1
                 if preview_dir.is_dir():
                     for extra in preview_dir.glob(path.stem + '*'):
                         if extra.is_file() and not remove_path(extra):
-                            raise ValueError(f'Could not remove preview {extra.name}. Close its player and retry.')
+                            raise ValueError(f'Removed {removed_takes} take(s). Could not remove preview {extra.name}. Close its player and retry.')
             for path in partial:
                 remove_path(path)
             if (project_dir(name) / 'retakes').exists():
@@ -1185,12 +1223,15 @@ def read_run_settings(name):
 
 
 @exclusive_operation
-def delete_film(name):
+def delete_film(name, *, reviewed=None):
     """Remove the whole project folder: takes, previews, exports, head."""
     root = project_dir(name)
     if not root.is_dir():
         raise ValueError('Project folder not found')
     with commit_lock(name):
+        if reviewed is not None:
+            from .integrity import require_confirmation
+            require_confirmation(name, 'delete_film', reviewed)
         for child in list(root.iterdir()):
             if not remove_path(child):
                 raise ValueError(f'Windows could not delete {child.name}. Close the scene preview and Explorer windows, then try again.')
@@ -1250,9 +1291,12 @@ def truncate_film(name, keep_cursor, revision=None):
 
 
 @exclusive_operation
-def reset_film(name):
+def reset_film(name, *, reviewed=None):
     """Drop the active head so GENERATE NEXT starts scene 1. Takes stay until Clean unused / Delete film."""
     with commit_lock(name):
+        if reviewed is not None:
+            from .integrity import require_confirmation
+            require_confirmation(name, 'reset_film', reviewed)
         try:
             read_head(name)
         except DamagedHeadError:

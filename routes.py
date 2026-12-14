@@ -257,11 +257,31 @@ def register_routes(server=None):
         except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
             return web.json_response({'error': str(exc)}, status=400)
 
+    @server.routes.post("/longforge_unified/check_project")
+    async def check_project(request):
+        from . import integrity
+        try:
+            body = await _body(request)
+            report = await asyncio.to_thread(integrity.check, body["name"], _boolean(body, "full", False))
+            return web.json_response(report)
+        except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+
+    @server.routes.post("/longforge_unified/review_action")
+    async def review_action(request):
+        from . import integrity
+        try:
+            body = await _body(request)
+            return web.json_response(await asyncio.to_thread(
+                integrity.review_action, body["name"], body["action"], body["revision"]))
+        except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+
     @server.routes.post("/longforge_unified/reset_film")
     async def reset_film(request):
         try:
             body = await _body(request)
-            return web.json_response(await asyncio.to_thread(project.reset_film, body["name"]))
+            return web.json_response(await asyncio.to_thread(project.reset_film, body["name"], reviewed=body))
         except (OSError, ValueError, KeyError, TypeError) as exc:
             return web.json_response({"error": str(exc)}, status=400)
 
@@ -269,7 +289,7 @@ def register_routes(server=None):
     async def delete_film(request):
         try:
             body = await _body(request)
-            return web.json_response(await asyncio.to_thread(project.delete_film, body["name"]))
+            return web.json_response(await asyncio.to_thread(project.delete_film, body["name"], reviewed=body))
         except (OSError, ValueError, KeyError, TypeError) as exc:
             return web.json_response({"error": str(exc)}, status=400)
 
