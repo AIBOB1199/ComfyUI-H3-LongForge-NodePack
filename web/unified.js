@@ -14,6 +14,7 @@ import { setupRetake } from './retake_panel.js';
 import { setupExportTrim } from './export_trim_panel.js';
 import { createSceneThumbnails } from './scene_thumbnails.js';
 import { CACHE_FIELDS, repairCacheData } from './cache_settings.js';
+import { setupProjectCheck, reviewChange } from "./project_check.js";
 import { setupRunReport } from './run_report_panel.js';
 import { submitAssistant } from './assistant_queue.js';
 import { ASPECTS, MP_PIXELS, FROM_REFERENCE, megapixelSize, megapixelSizeForRatio, nearestAspect, sizingReference } from './resolution.js';
@@ -1105,7 +1106,13 @@ function setupEditor(node) {
         const kept = late && !beforeSel ? merged.map(selected) : -1;
         requestSerial++; replaceStory(result.head?.revision ?? null);
         recoverBtn.hidden = !(result.can_recover ?? result.recoverable);
-        setHead(result.head); scenes = merged.scenes; commit();
+        // Recover may bring back a Before branch that the editor never loaded.
+        // Fill missing positions, keeping local prompts and pending cards intact.
+        if (result.head?.before?.cursor > befores.length) {
+            const saved = restoredBefores(result);
+            befores = [...befores, ...saved.slice(befores.length, result.head.before.cursor)];
+        }
+        setHead(result.head, result.before); scenes = merged.scenes; commit();
         selected = kept >= 0 ? kept : Math.max(0, Math.min((result.head?.cursor || 1) - 1, scenes.length - 1));
         return {late};
     }
@@ -1123,7 +1130,7 @@ function setupEditor(node) {
             const applied = applyRestoredStory(result, view);
             if (!applied) return;
             render();
-            message(uiText(`Project recovered · ${result.head?.cursor ?? 0} saved scene(s). Other versions remain in Saved chains.` +
+            message(uiText((result.head?.review_before ? "Check the Before scenes in Saved chains. " : "") + `Project recovered · ${result.head?.cursor ?? 0} saved scene(s). Other versions remain in Saved chains.` +
                 (applied.late ? " Cards edited meanwhile were kept after the saved scenes." : "")));
         } catch (error) {
             message(uiText(String(error)));
@@ -1134,6 +1141,9 @@ function setupEditor(node) {
     recoverBtn.title = uiText("Verify saved scene checksums and recover a missing or damaged film pointer. Saved scene files are not changed.");
     const chainsBtn = button(projects, "Saved chains", () => openChains());
     chainsBtn.title = uiText("List film versions saved on disk (older chains after regeneration, reset or interruption) and restore one without generating. Before scene versions of the current Scene 1 are listed separately");
+    const checkDialog = setupProjectCheck({projects, button, name, busy: () => historyBusy(), message});
+    const reviewedAction = (view, action) => reviewChange(view, action,
+        () => sameHistoryView(view) && view.head === (savedHead?.revision ?? null) && !historyBusy(), message);
     const gcBtn = button(projects, "Clean unused", async () => {
         if (historyBusy()) { message(uiText("Wait for this project's render to finish before cleaning it.")); return; }
         const view = historyView();
@@ -1143,16 +1153,19 @@ function setupEditor(node) {
             const listed = await preview.json();
             if (!preview.ok) throw new Error(listed.error ?? preview.status);
             if (!sameHistoryView(view)) return;
+            if (listed.damaged?.length) {
+                message("Cleanup paused. " + listed.damaged[0].error + " Run Check project."); return;
+            }
             const plan = cleanupPlan(listed);
             if (plan.nothing) { message(uiText(plan.nothing)); return; }
             if (plan.leftoverQuestion && !window.confirm(uiText(plan.leftoverQuestion))) return;
             const includeChains = !!plan.chainQuestion && window.confirm(uiText(plan.chainQuestion))
                 && window.confirm(uiText("Last chance. Permanently delete these saved chains?"));
-            if (!plan.leftovers && !plan.partial && !includeChains) { message(uiText("Nothing was deleted. Saved chains were kept.")); return; }
+            if (!plan.leftovers && !plan.partial && !listed.stale_previews && !includeChains) { message(uiText("Nothing was deleted. Saved chains were kept.")); return; }
             const response = await post({name: view.name, ...cleanupRequest(listed, includeChains)});
             const result = await response.json();
             if (!response.ok) throw new Error(result.error ?? response.status);
-            message(uiText(`Removed ${result.count} take(s)${result.partial_files ? ` and ${result.partial_files} temporary file(s)` : ""}.` + (!includeChains && plan.chains ? " Saved chains were kept." : "") + plan.damaged));
+            message(uiText(`Removed ${result.count} take(s)${result.partial_files ? ` and ${result.partial_files} temporary file(s)` : ""}.` + (!includeChains && plan.chains ? " Saved chains were kept." : "") + (result.stale_previews ? " Removed " + result.stale_previews + " old edit preview file(s)." : "") + plan.damaged));
         } catch (error) { message(uiText(String(error))); }
     });
     gcBtn.title = uiText("Delete leftover single takes outside the active film, old single Before takes included. Saved multi-scene chains and linked Before chains are kept unless you confirm them separately");
@@ -1160,12 +1173,13 @@ function setupEditor(node) {
         const projectName = name();
         if (!projectName.trim()) { message(uiText("Set a project name first.")); return; }
         if (historyBusy()) { message(uiText("Wait for this project's render to finish before deleting it.")); return; }
-        if (!window.confirm(uiText(`Delete the entire film "${projectName}" from disk? Takes, previews and exports go away.`))) return;
-        if (!window.confirm(uiText("Last chance. Delete this film completely?"))) return;
         const view = historyView();
+        const plan = await reviewedAction(view, "delete_film");
+        if (!plan || !window.confirm(uiText(`Delete the entire film "${projectName}" from disk? Takes, previews and exports go away.\n${plan.summary}`))) return;
+        if (!window.confirm(uiText("Last chance. Delete this film completely?"))) return;
         videoPreview.pause(); videoPreview.removeAttribute("src"); videoPreview.load(); thumb.removeAttribute("src");
         try {
-            const response = await api.fetchApi("/longforge_unified/delete_film", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({name: projectName})});
+            const response = await api.fetchApi("/longforge_unified/delete_film", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(plan.body)});
             const result = await response.json();
             if (!response.ok) throw new Error(result.error ?? response.status);
             if (!acceptHistoryResponse(view)) return;
@@ -1177,10 +1191,11 @@ function setupEditor(node) {
     const newFilm = button(projects, "New film", async () => {
         const projectName = name();
         if (historyBusy()) { message(uiText("Wait for this project's render to finish before resetting it.")); return; }
-        if (!window.confirm(uiText(`Reset "${projectName}" and start from scene 1? The name stays. Old takes stay on disk until Clean unused / Delete film.`))) return;
         const view = historyView();
+        const plan = await reviewedAction(view, "reset_film");
+        if (!plan || !window.confirm(uiText(`Reset "${projectName}" and start from scene 1? Old takes stay on disk.\n${plan.summary}`))) return;
         try {
-            const response = await api.fetchApi("/longforge_unified/reset_film", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({name: projectName})});
+            const response = await api.fetchApi("/longforge_unified/reset_film", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(plan.body)});
             const result = await response.json();
             if (!response.ok) throw new Error(result.error ?? response.status);
             if (!acceptHistoryResponse(view)) return;
@@ -1279,15 +1294,14 @@ function setupEditor(node) {
         const question = `Delete all ${scenes.length} scene card(s)` + (befores.length ? ` and ${befores.length} Before card(s)` : "") + `, including any hidden by search, and start at Scene 1?` +
             " Scene names, prompts and scene settings will be cleared and the active film reset." +
             " Saved takes, previews and exports stay on disk; Saved chains can restore them.";
-        if (!window.confirm(uiText(question))) return;
         const view = historyView();
+        const plan = view.name.trim() ? await reviewedAction(view, "reset_film") : {summary:""};
+        if (!plan || !window.confirm(uiText(question + "\n" + plan.summary))) return;
         clearingScenes = true; removeAll.disabled = true;
         try {
-            // Reset even if the initial head read has not reached the browser yet.
-            // The existing reset route also handles an empty or damaged head.
             if (view.name.trim()) {
                 const response = await api.fetchApi("/longforge_unified/reset_film", {method:"POST", headers:{"Content-Type":"application/json"},
-                    body:JSON.stringify({name:view.name})});
+                    body:JSON.stringify(plan.body)});
                 const result = await response.json();
                 if (!response.ok) throw new Error(result.error ?? response.status);
                 if (!acceptHistoryResponse(view)) return;
@@ -1677,6 +1691,7 @@ function setupEditor(node) {
             const state = chainState(chain, data.active_scenes);
             head.append(el("strong", "", `${chain.scenes} scene(s) · ${Number(chain.end_seconds || 0).toFixed(2)} s`), el("span", chain.active ? "lf-chain-state lf-chain-state--active" : "lf-chain-state", state));
             const detail = el("div", "lf-muted", `Last scene “${chain.label || "Scene"}” · saved ${when(chain.created_at)}${chain.last_active_at && !chain.active ? ` · was the active film ${when(chain.last_active_at)}` : ""}`);
+            if (chain.checksum_known === false) detail.textContent += " · No historical checksum";
             row.append(head, detail);
             for (const item of (chain.different_scenes || []).slice(0, 3)) row.append(el("div", "lf-chain-prompt", `${item.scene}. ${item.label}: ${item.prompt || "(no prompt)"}`));
             if (!chain.active) {
@@ -2151,7 +2166,7 @@ function setupEditor(node) {
         beforeSelected: () => beforeSel > 0, changed: dirty,
         getDraftState: () => { node.properties ??= {}; return node.properties.longforge_bridge_draft ??= {}; }});
     main.prepend(node._lfBridgePanel.element);
-    box.replaceChildren(projects, info, workspace, help, seamLab.element, select, draftDialog, chainDialog,filmPlanner.element,runReport.element);
+    box.replaceChildren(projects, info, workspace, help, seamLab.element, select, draftDialog, chainDialog,filmPlanner.element,runReport.element,checkDialog);
     function acceptBridgeHead(head) {
         const result = node._lfBridgePanel.accept(head);
         if (!result) return;
