@@ -320,7 +320,9 @@ def export_chain(take, video_vae, audio_vae, repair_audio=True, repair_video=Fal
         if raw_waveform is not None: raw_waveform = align(raw_waveform)
         if fade_edges:
             from .audio_fusion import _fade_edges
-            waveform = _fade_edges(waveform, sr)
+            # prepare_audio already faded the decoded end (possibly before PCM
+            # padding). Only the starting ramp was removed with the import pad.
+            waveform = _fade_edges(waveform, sr, fade_end=False)
     before_seams = []
     if before_plan:
         if status: status('Decoding Before scene audio', None)
