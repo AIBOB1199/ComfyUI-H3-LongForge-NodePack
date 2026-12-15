@@ -1,10 +1,12 @@
-# H3 LongForge 8.0.5
+# H3 LongForge 8.0.6
 
 **Официальный репозиторий LongForge от AIBOB / Official LongForge repository by AIBOB.**
 
 **EN | [Русский ниже](#русский)** · [Full RU/EN guide](README_8.0_RU_EN.md)
 
 LongForge is a ComfyUI node pack for building multi-scene MiniMax H3 films in FL2VA and REF2VA.
+
+**8.0.6 · Project recovery and audio.** New exports and regenerated previews keep the correct scene selection after Bridge or Replace. For older projects, run **PREVIEW SELECTED** or **EXPORT FILM** again to refresh the metadata. **Check project** flags an incorrect scene count, film end or import offset. If the saved chain verifies, **Recover project** backs up head.json and corrects those fields without changing your takes or drafts. Export applies the ending audio fade once when removing import padding. Context Preview no longer cancels when an unconnected input appears after switching ImageScale.
 
 **8.0.5 · Retake checks.** If an edit length differs from the number of saved frames, **Check project** reports the mismatch and **Clean unused** stops before deleting takes. Back up your project first. Restore the matching Retake files from a backup. If the last edit is damaged and you can discard it, use **RETAKE MOMENT → Undo last retake**. Run **Verify files** again and check the export.
 
@@ -22,6 +24,8 @@ Use a ComfyUI build with native MiniMax H3 support and the V3 API. Select compat
 Semantic Bridge defaults to Bypass. If testing a compatible adapter, try strength 0.10 first. Model and adapter weights are not included.
 
 ## Русский
+
+**8.0.6 · Восстановление и звук.** После Bridge и Replace в новых MP4 сохраняется правильный номер сцены. Для старого проекта повторите **PREVIEW SELECTED** или **EXPORT FILM**, чтобы обновить данные восстановления. **Check project** выявляет неверное число сцен, конец фильма и отступ импорта. Если цепочка цела, **Recover project** сохраняет копию head.json и исправляет эти поля, сохраняя дубли и черновики. При удалении отступа импорта звук в конце затухает один раз. Context Preview больше не отменяется из-за пустого входа при переключении ImageScale.
 
 **8.0.5 · Проверка Retake.** Если длина правки не совпадает с числом сохранённых кадров, **Check project** покажет ошибку, а **Clean unused** остановится до удаления дублей. Сначала скопируйте проект. Восстановите соответствующие файлы Retake из резервной копии. Если испорчена последняя правка и она больше не нужна, выберите **RETAKE MOMENT → Undo last retake**. Затем повторите **Verify files** и проверьте экспорт.
 

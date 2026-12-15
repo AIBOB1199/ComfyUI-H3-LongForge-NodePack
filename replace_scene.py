@@ -145,7 +145,7 @@ def _write_with_metadata(source, destination, meta):
             os.fsync(out.fileno())
 
 
-def _relink(name, source_ref, source_meta, parent_ref, scene, *, timeline=None):
+def _relink(name, source_ref, source_meta, parent_ref, scene, *, timeline=None, story=None):
     from . import project
     meta = copy.deepcopy(source_meta)
     label = re.sub(r'[^\w-]+', '_', str(meta.get('label', '')), flags=re.UNICODE).strip('_')[:40] or 'take'
@@ -163,6 +163,11 @@ def _relink(name, source_ref, source_meta, parent_ref, scene, *, timeline=None):
                 meta['audio_transition'][key] += shift * 40 // 24
         if meta.get('video_handover'):
             meta['video_handover']['source_frame'] += shift
+    saved = meta.get('provenance') or {}
+    if story and saved.get('recovery'):
+        from .recovery import relink_snapshot
+        saved['recovery'] = relink_snapshot(saved['recovery'], story,
+                                            meta['timeline']['continuation_depth'] + 1)
     if meta.get('video_handover'):
         # Tensor payload and the pinned source ending are retained; the immutable
         # parent file now has a different metadata header and therefore a new SHA.
@@ -205,8 +210,14 @@ def commit(name, expected, latent, label, scene, job_story, provenance, info):
                              'the new take stays available in Saved chains.')
         parent, last_meta = new_ref, new_meta
         relinked = []
+        base = current.get('story') or []
+        story = []
+        for i in range(max(len(job_story), len(base))):
+            keep_saved = i < info['cursor'] and i != scene - 1 and i < len(base)
+            item = job_story[i] if i < len(job_story) else base[i]
+            story.append(copy.deepcopy(base[i]) if keep_saved else copy.deepcopy(item))
         for source_ref, source_meta in info['later']:
-            parent, last_meta = _relink(name, source_ref, source_meta, parent, scene)
+            parent, last_meta = _relink(name, source_ref, source_meta, parent, scene, story=story)
             relinked.append((source_ref, parent, source_meta, last_meta))
         with storage.fresh_digests():
             takes = storage.chain(parent)
@@ -220,12 +231,6 @@ def commit(name, expected, latent, label, scene, job_story, provenance, info):
         from .export.trim import relink_ranges
         relink_ranges(project.project_dir(name), relinked)
         _copy_thumbnails(relinked)
-        base = current.get('story') or []
-        story = []
-        for i in range(max(len(job_story), len(base))):
-            keep_saved = i < info['cursor'] and i != scene - 1 and i < len(base)
-            item = job_story[i] if i < len(job_story) else base[i]
-            story.append(copy.deepcopy(base[i]) if keep_saved else copy.deepcopy(item))
         story_hash = hashlib.sha256(json.dumps(story, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
         head = {'schema': 1, 'revision': uuid.uuid4().hex, 'take': parent, 'cursor': int(info['cursor']),
                 'end_frame': last_meta['timeline']['end_frame'], 'label': current.get('label', ''), 'preview': None,

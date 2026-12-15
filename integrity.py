@@ -125,9 +125,13 @@ def check(name, full=False):
         duration = 0
         if head:
             try:
+                ancestry = project._ancestry(project._file(head['take']), metas)
+                if not ancestry:
+                    raise ValueError('Active chain is incomplete. Use Recover project.')
+                facts = project.check_head_fields(head, metas[ancestry[0]][0], metas[ancestry[-1]][0], len(ancestry))
                 first = project.scene_take(name, head, 1)
                 chain = before.active_chain(name, head, verify=full)
-                duration = (head['end_frame'] - head.get('source_padding_frames', 0) + before.film_frames(chain)) / 24
+                duration = (facts['end_frame'] - facts['source_padding_frames'] + before.film_frames(chain)) / 24
                 if full:
                     active = project._verified_chain(name, head['take'], known)
                     integrity_before = list(chain)

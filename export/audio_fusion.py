@@ -194,7 +194,7 @@ def apply_audio_fusion(waveform, sample_rate, seam_frames, mode, *, seam_samples
     return output, reports
 
 
-def _fade_edges(waveform, sample_rate):
+def _fade_edges(waveform, sample_rate, *, fade_end=True):
     """3 ms edge ramps avoid a hard onset/cut when playing a standalone clip."""
     length = min(round(sample_rate * .003), waveform.shape[-1] // 2)
     if length < 2:
@@ -203,7 +203,8 @@ def _fade_edges(waveform, sample_rate):
     ramp = torch.linspace(0, 1, length, dtype=waveform.dtype, device=waveform.device)
     ramp = ramp.square() * (3 - 2*ramp)
     waveform[..., :length] *= ramp
-    waveform[..., -length:] *= ramp.flip(0)
+    if fade_end:
+        waveform[..., -length:] *= ramp.flip(0)
     return waveform
 
 

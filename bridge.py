@@ -172,7 +172,7 @@ def commit(job, latent, label, provenance, info):
                             end_frame=meta['timeline']['end_frame'] + info['shift'],
                             continuation_depth=position - 1)
             parent, last_meta = replace_scene._relink(name, source, meta, parent, info['left'] + 1,
-                                                      timeline=timeline)
+                                                      timeline=timeline, story=job['story'])
             relinked.append((source, parent, meta, last_meta))
         expected_count = info['left'] + 1 + len(info['suffix'])
         with storage.fresh_digests():

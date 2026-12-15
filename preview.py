@@ -50,17 +50,24 @@ def _readable_clip(identity):
     with av.open(path, format='mp4') as clip:
         if not clip.streams.video:
             return False
-        clip.streams.video[0].thread_count = 1
+        clip.streams.video[0].codec_context.thread_count = 1
         return next(clip.decode(video=0), None) is not None
 
 
-def valid_preview(path):
+def valid_preview(path, meta=None):
     try:
         if path.is_symlink() or not path.is_file():
             return False
         storage.media_reference(path)
         identity = storage._digest_key(path)
-        return identity[3] > 8 and _readable_clip(identity)
+        if identity[3] <= 8 or not _readable_clip(identity):
+            return False
+        # An older splice preview can decode correctly yet carry a stale
+        # workflow. Use the same test for lazy VAE selection and publishing.
+        if (meta and meta.get('spliced') and (meta.get('provenance') or {}).get('recovery')
+                and path.name.endswith('.recovery.mp4')):
+            return recovery.relinked_preview(path)
+        return True
     except (OSError, ValueError, RuntimeError, EOFError, OverflowError):
         return False
 
@@ -165,7 +172,7 @@ def scene_thumbnail(ref):
 
 def preview_scene(latent, video_vae, audio_vae, ref, overlap, crf=20, meta=None, metadata_mode='RECOVERY', capture_base_frame=None, tail=0):
     existing = available_preview_paths(ref, metadata_mode)['preview']
-    if valid_preview(existing):
+    if valid_preview(existing, meta):
         scene_thumbnail(ref)
         return existing
     video, audio, timeline = storage.validate_latent(latent)
@@ -230,10 +237,10 @@ def preview_scene(latent, video_vae, audio_vae, ref, overlap, crf=20, meta=None,
             try:
                 storage.publish_once(source, target)
             except FileExistsError:
-                if target == final and not valid_preview(final):
+                if target == final and not valid_preview(final, meta):
                     if target.is_symlink():
                         raise ValueError('Invalid preview cache location.')
                     os.replace(source, target)
-        if not valid_preview(final):
+        if not valid_preview(final, meta):
             raise ValueError('Could not create a readable scene preview.')
     return final

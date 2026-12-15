@@ -491,13 +491,17 @@ def status(name):
     settings = read_run_settings(name)
     if head:
         try:
-            saved = storage.read_take_header(head['take']).get('provenance') or {}
+            last = storage.read_take_header(head['take'])
+            saved = last.get('provenance') or {}
         except (OSError, ValueError) as exc:
             saved, broken = {}, f'The active scene file cannot be read: {exc}'
         if broken is None:
             try:
                 # Header-only walk: an earlier damaged or missing scene also breaks the active film.
-                scene_take(name, head, 1)
+                _, first = scene_take(name, head, 1)
+                if first.get('parent'):
+                    raise ValueError('Saved scene count is shorter than the active chain.')
+                check_head_fields(head, first, last, head['cursor'])
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 broken = (f'An earlier scene of the active film cannot be read: {exc} Use Recover project or '
                           'Saved chains; damaged files are kept.')
@@ -636,6 +640,27 @@ def _story_for_chain(takes, base_story):
     return story
 
 
+def _head_facts(first, last, count):
+    return dict(cursor=count, end_frame=last['timeline']['end_frame'],
+                source_padding_frames=_padding_of(first))
+
+
+def _head_mismatch(head, facts):
+    # A missing pad is valid for older films. Explicit values must match.
+    return [key for key, expected in facts.items()
+            if (key in head or key != 'source_padding_frames')
+            and (type(head.get(key)) is not int or head[key] != expected)]
+
+
+def check_head_fields(head, first, last, count):
+    facts = _head_facts(first, last, count)
+    changes = _head_mismatch(head, facts)
+    if changes:
+        raise ValueError('Saved film metadata disagrees with its takes (' + ', '.join(changes)
+                         + '). Use Recover project.')
+    return facts
+
+
 def _head_for_chain(takes, base_story):
     ref, meta = takes[-1]
     story = _story_for_chain(takes, base_story)
@@ -756,11 +781,20 @@ def adopt_rc1(name, take=None):
         replaced = None
         if head:
             try:
-                _verified_chain(name, head['take'])
-                return status(name)
+                active = _verified_chain(name, head['take'])
             except (OSError, ValueError, KeyError, TypeError) as exc:
-                # A readable pointer to a damaged or inconsistent active film: recover another chain.
+                # A damaged chain needs a different, verified tip.
                 replaced = f'{exc}'
+            else:
+                facts = _head_facts(active[0][1], active[-1][1], len(active))
+                if _head_mismatch(head, facts):
+                    # Repair the pointer only. Keep the exact story, drafts, Before
+                    # state and take references. Backup failure must abort the repair.
+                    root = project_dir(name)
+                    shutil.copyfile(root / 'head.json', root / f'head.replaced-{uuid.uuid4().hex}.json')
+                    repaired = dict(head, **facts, revision=uuid.uuid4().hex)
+                    write_head(name, repaired, 'recover film metadata')
+                return status(name)
         metas, _ = _scan_takes(name)
         if not metas and not take:
             if replaced:
@@ -892,7 +926,7 @@ def scene_status(name, index, revision=None, metadata_mode=None):
             'context_frames': int(meta.get('context_frames',0)),
             'audio_reference_windows': provenance.get('audio_reference_windows', []),
             'thumbnail': storage.media_reference(paths['thumbnail']) if paths['thumbnail'].is_file() else None,
-            'preview': storage.media_reference(paths['preview']) if valid_preview(paths['preview']) else None}
+            'preview': storage.media_reference(paths['preview']) if valid_preview(paths['preview'], meta) else None}
     from .retake import state as retake_state
     edit_state = retake_state(ref)
     status['retake_revision'] = edit_state['revision']
@@ -1046,6 +1080,7 @@ def collect_orphans(name, apply=False, include_chains=False, confirm=None):
             if not active:
                 raise ValueError('The active film chain cannot be read completely. Nothing was deleted; '
                                  'use Recover project or Saved chains first.')
+            check_head_fields(head, metas[active[0]][0], metas[active[-1]][0], len(active))
         keep, dependency_errors = _take_dependencies(active, metas)
         damaged.extend(dependency_errors)
         orphans = sorted(f for f in metas if f not in keep)
