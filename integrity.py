@@ -64,7 +64,7 @@ def inspect_edits(name, metas, known, full=False):
     folder = storage.project_subdir(root, 'retakes')
     preview = storage.project_subdir(root, 'previews')
     damaged, stale, versions = [], [], {}
-    assets = set()
+    assets = {}
     if not folder.is_dir():
         return damaged, stale, 0
     for file, (meta, _) in metas.items():
@@ -78,15 +78,9 @@ def inspect_edits(name, metas, known, full=False):
                 ref = storage.read_take(ref, streams=())[2]
             saved = retake.state(ref)
             versions[path.stem] = saved['revision'] if saved['edits'] else None
-            for edit in saved['edits']:
-                asset = folder / (edit['asset'] + '.npz')
-                if asset in assets:
-                    continue
-                if asset.is_symlink() or not asset.is_file() or not asset.stat().st_size:
-                    raise ValueError(f'Missing or empty Retake file {asset.name}. Restore it or undo the edit.')
-                if full and storage.digest(asset) != edit['asset']:
-                    raise ValueError(f'Retake checksum mismatch for {asset.name}.')
-                assets.add(asset)
+            timeline = meta['timeline']
+            frames = timeline['end_frame'] - timeline['start_frame']
+            retake.validate_edits(folder, saved['edits'], frames, full=full, checked=assets)
         except (OSError, ValueError, KeyError, TypeError, RecursionError) as exc:
             damaged.append({'file': file, 'name': path.name, 'error': f'Retake {path.stem}: {exc}'})
     if preview.is_dir() and not damaged:

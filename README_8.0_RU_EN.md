@@ -1,16 +1,18 @@
 # LongForge 8.0 — руководство / User guide
 
-Сборка / Build **8.0.4 · 2026-12-14**
+Сборка / Build **8.0.5 · 2026-12-15**
 
 # RU · LongForge 8.0 — начало работы
 
-**8.0.4 · Проверка проекта.** После обновления перезапустите ComfyUI и нажмите **Ctrl+F5**. Перед большой очередью откройте **Check project**. Быстрая проверка читает заголовки и ищет пропавшие зависимости. **Verify files** дополнительно читает сохранённые дубли и правки Retake, сверяет доступные SHA-256. На длинных фильмах это занимает время. Проверка ничего не удаляет. Если нет старой контрольной суммы, подтвердить исходное содержимое файла нельзя. Размер экспорта при 20 Мбит/с дан для примера.
+**8.0.5 · Проверка Retake.** Если длина правки не совпадает с числом сохранённых кадров, **Check project** покажет ошибку, а **Clean unused** остановится до удаления дублей. Сначала скопируйте проект. Восстановите соответствующие файлы Retake из резервной копии. Если испорчена последняя правка и она больше не нужна, выберите **RETAKE MOMENT → Undo last retake**. Затем повторите **Verify files** и проверьте экспорт.
+
+**Проверка проекта.** После обновления перезапустите ComfyUI и нажмите **Ctrl+F5**. Перед большой очередью откройте **Check project**. Быстрая проверка читает заголовки и ищет пропавшие зависимости. **Verify files** дополнительно читает сохранённые дубли и правки Retake, сверяет доступные SHA-256. На длинных фильмах это занимает время. Проверка ничего не удаляет. Если нет старой контрольной суммы, подтвердить исходное содержимое файла нельзя. Размер экспорта при 20 Мбит/с дан для примера.
 
 **Восстановление.** После потери head.json откройте **Recover project** и проверьте начало фильма. В новых записях журнала есть ссылка на сохранённую цепочку Before. Для старых проектов проверьте выбор в **Saved chains**. Сохраняйте workflow для черновиков. Если повреждён Retake, восстановите его файл из копии до **Clean unused**. **Continue here** сохраняет Trim In и ограничивает Trim Out новым концом.
 
 Импорт читает видео в два прохода без полного временного RGB-файла. Для стереозвука оставьте около 14,65 МиБ на минуту плюс место для латентов. При разрыве временных меток аудиореференса пауза сохраняется. Повторный экспорт с Color drift или Loop BEST MATCH может использовать результаты измерений в памяти. Итоговое видео кодируется заново.
 
-**Компактная запись Retake** выключена по умолчанию. Для проверки на копии проекта задайте переменную окружения `LONGFORGE_COMPACT_RETAKE=1` до запуска ComfyUI. Новые правки сжимаются без округления пикселей. Версия 8.0.3 их не читает. Отключение переменной влияет только на будущие записи. 8.0.4 читает оба формата.
+**Компактная запись Retake** выключена по умолчанию. Для проверки на копии проекта задайте переменную окружения `LONGFORGE_COMPACT_RETAKE=1` до запуска ComfyUI. Новые правки сжимаются без округления пикселей. Версия 8.0.3 их не читает. Отключение переменной влияет только на будущие записи. Начиная с 8.0.4 поддерживается чтение обоих форматов.
 
 **Для API.** Перед reset_film или delete_film отправьте POST на `/longforge_unified/review_action` с name, action и revision (null без активной версии). Покажите сводку пользователю. После подтверждения отправьте name, revision и полученный token на соответствующий маршрут. Если проект изменился, запросите новое подтверждение.
 
@@ -409,13 +411,15 @@ RefMod-инструменты адаптированы из [ComfyUI-MiniMaxH3Mo
 
 # EN · LongForge 8.0 — quick start
 
-**8.0.4 · Project checks.** Restart ComfyUI and press **Ctrl+F5** after updating. Before a long queue, open **Check project** to read headers and look for missing dependencies. **Verify files** also reads saved takes and Retake files and compares available SHA-256 hashes. This can take time on long films. Neither check deletes files. Files without a previous checksum cannot be verified against their original contents. The size at 20 Mb/s is an example.
+**8.0.5 · Retake checks.** If an edit length differs from the number of saved frames, **Check project** reports the mismatch and **Clean unused** stops before deleting takes. Back up your project first. Restore the matching Retake files from a backup. If the last edit is damaged and you can discard it, use **RETAKE MOMENT → Undo last retake**. Run **Verify files** again and check the export.
+
+**Project checks.** Restart ComfyUI and press **Ctrl+F5** after updating. Before a long queue, open **Check project** to read headers and look for missing dependencies. **Verify files** also reads saved takes and Retake files and compares available SHA-256 hashes. This can take time on long films. Neither check deletes files. Files without a previous checksum cannot be verified against their original contents. The size at 20 Mb/s is an example.
 
 **Recovery.** After losing head.json, use **Recover project** and review the start of the film. New journal entries link to the saved Before chain. For older projects, check the selection in **Saved chains**. Save your workflow to keep drafts. Restore damaged Retake files from backup before **Clean unused**. **Continue here** keeps Trim In and limits Trim Out to the new end.
 
 Video import uses two passes without a full temporary RGB file. Allow about 14.65 MiB per minute for stereo audio plus space for latents. Audio references retain gaps in timestamps. Repeat exports with Color drift or Loop BEST MATCH can reuse measurements in memory. The final video is encoded afresh.
 
-**Compact Retake storage** is off by default. To try it on a copy of your project, set `LONGFORGE_COMPACT_RETAKE=1` before starting ComfyUI. New edits use lossless byte packing. Version 8.0.3 cannot read these edits. Disabling the switch affects future writes only. 8.0.4 reads both formats.
+**Compact Retake storage** is off by default. To try it on a copy of your project, set `LONGFORGE_COMPACT_RETAKE=1` before starting ComfyUI. New edits use lossless byte packing. Version 8.0.3 cannot read these edits. Disabling the switch affects future writes only. 8.0.4 and later read both formats.
 
 **API clients.** Before reset_film or delete_film, POST name, action and revision (null without an active revision) to `/longforge_unified/review_action`. Show the summary to the user. After confirmation, POST name, revision and the returned token to the chosen endpoint. Obtain fresh confirmation if the project has changed.
 
