@@ -106,6 +106,40 @@ def _card(provenance, label):
     return item
 
 
+def relink_snapshot(snapshot, story, selected):
+    """Refresh a moved scene's location while keeping model inputs and seed."""
+    if not snapshot:
+        return snapshot
+    result = copy.deepcopy(snapshot)
+    result['scene'] = selected
+    result['relinked'] = True
+    updates = dict(selected_scene=selected, scene_data=json.dumps(story, ensure_ascii=False),
+                   bridge_data='{}', retake_data='{}', export_when_done=False)
+    project_id = result.get('project_node')
+    api = result.get('prompt') or {}
+    if project_id in api:
+        api[project_id]['inputs'].update(updates)
+    workflow = result.get('workflow')
+    if isinstance(workflow, dict):
+        workflow.setdefault('extra', {})['longforge_recovery'] = {'schema': SCHEMA, 'scene': selected}
+        for node in workflow.get('nodes', []):
+            if str(node.get('id')) == project_id and node.get('type') == 'LongForgeProject':
+                _update_project(node, updates)
+    return result
+
+
+def _update_project(node, updates):
+    fields = FIELDS['LongForgeProject']
+    named = dict(zip(fields, node.get('widgets_values') or []))
+    named.update(node.get('widgets_values_named') or {})
+    for key, default in PROJECT_DEFAULTS.items():
+        if named.get(key) is None:
+            named[key] = default
+    named.update(updates)
+    node['widgets_values_named'] = named
+    node['widgets_values'] = [named.get(k) for k in fields]
+
+
 def video_tags(takes, mode='RECOVERY', befores=None):
     if not enabled(mode):
         return {}
@@ -122,6 +156,13 @@ def video_tags(takes, mode='RECOVERY', befores=None):
                        'scene_duration_seconds': provenance.get('scene_duration_seconds'),
                        'source_import': provenance.get('source_import'),
                        'recovery': provenance.get('recovery')})
+    # Older releases copied the pre-splice snapshot into every moved take.
+    if len(scenes) > 1 and any(m.get('spliced') for _, m in takes):
+        from .project import _story_for_chain
+        cards = _story_for_chain(takes, None)
+        for number, ((_, meta), scene) in enumerate(zip(takes, scenes), 1):
+            if meta.get('spliced') and scene.get('recovery'):
+                scene['recovery'] = relink_snapshot(scene['recovery'], cards, number)
     payload = {'schema': SCHEMA, 'scenes': scenes}
     if befores:
         payload['befores'] = [{'label': m.get('label'), 'timeline': m.get('timeline'), 'before': m.get('before'),
@@ -155,19 +196,22 @@ def video_tags(takes, mode='RECOVERY', befores=None):
             if name == 'workflow':
                 for node in value.get('nodes', []):
                     if str(node.get('id')) == project_id and node.get('type') == 'LongForgeProject':
-                        fields = FIELDS['LongForgeProject']
-                        named = dict(zip(fields, node.get('widgets_values') or []))
-                        named.update(node.get('widgets_values_named') or {})
-                        for key, default in PROJECT_DEFAULTS.items():
-                            if named.get(key) is None:
-                                named[key] = default
-                        named.update(updates)
-                        node['widgets_values_named'] = named
-                        node['widgets_values'] = [named.get(k) for k in fields]
+                        _update_project(node, updates)
             elif project_id in value:
                 value[project_id]['inputs'].update(updates)
             tags[name] = json.dumps(value, ensure_ascii=False, separators=(',', ':'))
     return tags
+
+
+def relinked_preview(path):
+    """An old cached MP4 may predate the snapshot fix. Never rewrite the take."""
+    import av
+    try:
+        with av.open(str(path), format='mp4') as clip:
+            payload = json.loads(clip.metadata['longforge_recovery'])
+            return payload['scenes'][0]['recovery']['relinked'] is True
+    except (OSError, ValueError, KeyError, TypeError, IndexError, RecursionError):
+        return False
 
 
 def write_tags(path, tags):

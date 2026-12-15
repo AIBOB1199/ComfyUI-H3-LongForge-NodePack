@@ -212,8 +212,8 @@ def required_models(job, metadata_mode='RECOVERY'):
         return ['video_settings', 'source_video', 'video_vae', 'audio_vae']
     if job['action'] == 'PREVIEW SELECTED':
         from .preview import valid_preview, available_preview_paths
-        ref, _ = project.scene_take(job['name'], job['head'], job['selected_scene'])
-        return [] if valid_preview(available_preview_paths(ref, metadata_mode)['preview']) else ['video_vae', 'audio_vae']
+        ref, meta = project.scene_take(job['name'], job['head'], job['selected_scene'])
+        return [] if valid_preview(available_preview_paths(ref, metadata_mode)['preview'], meta) else ['video_vae', 'audio_vae']
     if job['action'] in ('EXPORT FILM', 'SEAM LAB'):
         return ['video_vae', 'audio_vae']
     if job.get('export_when_done') and job.get('head') and not job['indices']:
@@ -643,8 +643,17 @@ def _run(job, video, settings, model=None, clip=None, video_vae=None, audio_vae=
         phase('Preparing scene preview', index)
         ref, meta = project.scene_take(name, head, index)
         path = available_preview_paths(ref, metadata_mode)['preview']
-        if not valid_preview(path):
+        snapshot = (meta.get('provenance') or {}).get('recovery')
+        legacy_splice = (meta.get('spliced') and snapshot and not snapshot.get('relinked')
+                         and recovery.enabled(metadata_mode))
+        if not valid_preview(path, meta):
             latent, meta, ref = storage.load_output_latent(ref)
+            if legacy_splice:
+                cards = head.get('story') or []
+                if len(cards) < head['cursor']:
+                    cards = project._story_for_chain(storage.chain(head['take']), None)
+                fixed = recovery.relink_snapshot(snapshot, cards, index)
+                meta = dict(meta, provenance=dict(meta['provenance'], recovery=fixed))
             path = preview_scene(latent, video_vae, audio_vae, ref, meta.get('context_frames', 0), crf, meta, metadata_mode)
         return {'project': name, 'head': head, 'preview': str(path), 'timings': [],
                 'kind': 'preview', 'scene': index, 'version': VERSION,
