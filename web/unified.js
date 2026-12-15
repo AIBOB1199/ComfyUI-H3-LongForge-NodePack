@@ -2013,7 +2013,9 @@ function setupEditor(node) {
                 media_state:library?.mode===0 ? widget(library,'media_state')?.value||'[]' : '[]',
                 reference_policy:widget(videoNode,'reference_policy')?.value||'EVERY SCENE',
                 frame_guidance:guidance,
-                sources:(mediaNode?.inputs||[]).map(input=>{
+                // Dynamic slots may add an unused input while the map is in flight.
+                // Fingerprint actual connections, not transient empty placeholders.
+                sources:(mediaNode?.inputs||[]).filter(input=>input.link!=null).map(input=>{
                     const source=mediaSource(mediaNode,input.name);
                     return [input.name,input.link,source?.id,source?.mode,
                         (source?.widgets||[]).filter(w=>w.serialize!==false).map(w=>[w.name,w.value])];
