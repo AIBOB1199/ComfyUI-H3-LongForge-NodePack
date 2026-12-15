@@ -127,6 +127,41 @@ def token_range(first, stop, steps, frames, period):
     return active[0], active[-1] + 1
 
 
+def validate_edits(root, edits, frames, *, full=True, checked=None):
+    """Read each NPZ directory once, but validate every interval, including shared assets.
+
+    Keep state() readable when the asset is damaged so Undo can still remove it.
+    """
+    if checked is None:
+        checked = {}
+    previous_stop = 0
+    for edit in sorted(edits, key=lambda item: item['first']):
+        first, stop = edit['first'], edit['stop']
+        if first < previous_stop or stop > frames:
+            raise ValueError('Retake intervals overlap or extend past the take. Restore the edits or undo the last retake.')
+        previous_stop = stop
+        asset = root / (edit['asset'] + '.npz')
+        if asset not in checked:
+            if asset.is_symlink() or not asset.is_file() or not asset.stat().st_size:
+                raise ValueError(f'Missing or empty Retake file {asset.name}. Restore it or undo the edit.')
+            if full and storage.digest(asset) != edit['asset']:
+                raise ValueError(f'Retake checksum mismatch for {asset.name}.')
+            try:
+                with zipfile.ZipFile(asset) as archive:
+                    entries = archive.infolist()
+                    names = {entry.filename for entry in entries if entry.file_size > 0}
+                    count = len(entries)
+                    if (not count or len(names) != count
+                            or any(f'{i}.npy' not in names for i in range(count))):
+                        raise ValueError(f'Invalid Retake frame index in {asset.name}. Restore it or undo the edit.')
+            except (zipfile.BadZipFile, EOFError, UnicodeError) as exc:
+                raise ValueError(f'Unreadable Retake file {asset.name}. Restore it or undo the edit.') from exc
+            checked[asset] = count
+        if checked[asset] != stop - first:
+            raise ValueError(f'Retake interval needs {stop - first} frames but the file contains {checked[asset]}. '
+                             'Restore the matching Retake files or undo the edit.')
+
+
 def preflight(ref, meta, saved, spec):
     if (meta.get('delivery') or {}).get('enabled') or any((meta.get('provenance') or {}).get(k) for k in ('source_import', 'continuation_cut')):
         raise ValueError('Retake needs a generated base-resolution take at its original length.')
@@ -139,6 +174,8 @@ def preflight(ref, meta, saved, spec):
     timeline = meta['timeline']
     frames = timeline['end_frame'] - timeline['start_frame']
     token_range(first, stop, video_steps_for_pixel_frames(frames), frames, FRAME_PER_TOKEN)
+    if saved['edits']:
+        validate_edits(location(ref)[0], saved['edits'], frames)
     if len(saved['edits']) >= 128:
         raise ValueError('This take already has 128 edits.')
     if any(first < edit['stop'] and edit['first'] < stop for edit in saved['edits']):
@@ -154,10 +191,9 @@ def compose(images, ref):
     if not saved['edits']:
         return images
     root, _ = location(ref)
+    validate_edits(root, saved['edits'], len(images))
     for edit in saved['edits']:
         path = root / (edit['asset'] + '.npz')
-        if path.is_symlink() or storage.digest(path) != edit['asset'] or edit['stop'] > len(images):
-            raise ValueError('Retake asset is missing, damaged or has a different frame count.')
         with np.load(path, allow_pickle=False) as pixels:
             for offset, index in enumerate(range(edit['first'], edit['stop'])):
                 frame = unpack_frame(pixels[str(offset)])
