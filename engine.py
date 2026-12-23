@@ -213,7 +213,7 @@ def required_models(job, metadata_mode='RECOVERY'):
     if job['action'] == 'PREVIEW SELECTED':
         from .preview import valid_preview, available_preview_paths
         ref, meta = project.scene_take(job['name'], job['head'], job['selected_scene'])
-        return [] if valid_preview(available_preview_paths(ref, metadata_mode)['preview'], meta) else ['video_vae', 'audio_vae']
+        return [] if valid_preview(available_preview_paths(ref, metadata_mode)['preview'], meta, ref) else ['video_vae', 'audio_vae']
     if job['action'] in ('EXPORT FILM', 'SEAM LAB'):
         return ['video_vae', 'audio_vae']
     if job.get('export_when_done') and job.get('head') and not job['indices']:
@@ -646,7 +646,7 @@ def _run(job, video, settings, model=None, clip=None, video_vae=None, audio_vae=
         snapshot = (meta.get('provenance') or {}).get('recovery')
         legacy_splice = (meta.get('spliced') and snapshot and not snapshot.get('relinked')
                          and recovery.enabled(metadata_mode))
-        if not valid_preview(path, meta):
+        if not valid_preview(path, meta, ref):
             latent, meta, ref = storage.load_output_latent(ref)
             if legacy_splice:
                 cards = head.get('story') or []

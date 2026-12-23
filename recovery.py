@@ -128,6 +128,58 @@ def relink_snapshot(snapshot, story, selected):
     return result
 
 
+def scene_number(meta):
+    """Place in the numbered film, or None when the header does not record it."""
+    depth = (meta.get('timeline') or {}).get('continuation_depth')
+    return None if depth is None else int(depth) + 1
+
+
+def stale_snapshot(reference, meta):
+    """True when a numbered take still carries the snapshot of its place before a splice.
+
+    Bridge and Replace before 8.0.6 moved takes without updating the snapshot.
+    Continue here and Geiru Drop before 8.0.7 then copied it into a shortened
+    take without the splice marker, so look at the full take it was cut from.
+    """
+    provenance = meta.get('provenance') or {}
+    snapshot = provenance.get('recovery')
+    if not snapshot or meta.get('before'):
+        return False
+    number = scene_number(meta)
+    if number is None:
+        return False
+    if 'scene' in snapshot and snapshot['scene'] != number:
+        return True
+    if snapshot.get('relinked'):
+        return False
+    if meta.get('spliced'):
+        return True
+    if not provenance.get('continuation_cut'):
+        return False
+    from . import storage
+    return bool(storage.read_take_header(storage.decode_source_reference(reference)).get('spliced'))
+
+
+def current_snapshot(reference, meta, cards=None):
+    """The take's snapshot for its place in the saved chain. The take is never rewritten."""
+    snapshot = (meta.get('provenance') or {}).get('recovery')
+    if not stale_snapshot(reference, meta):
+        return snapshot
+    if cards is None:
+        from . import storage
+        from .project import _story_for_chain
+        cards = _story_for_chain(storage.chain(reference), None)
+    return relink_snapshot(snapshot, cards, scene_number(meta))
+
+
+def shortened_provenance(reference, meta):
+    """Provenance for a shortened copy, with the scene number of its current place."""
+    result = copy.deepcopy(meta.get('provenance') or {})
+    if result.get('recovery'):
+        result['recovery'] = current_snapshot(reference, meta)
+    return result
+
+
 def _update_project(node, updates):
     fields = FIELDS['LongForgeProject']
     named = dict(zip(fields, node.get('widgets_values') or []))
@@ -156,13 +208,15 @@ def video_tags(takes, mode='RECOVERY', befores=None):
                        'scene_duration_seconds': provenance.get('scene_duration_seconds'),
                        'source_import': provenance.get('source_import'),
                        'recovery': provenance.get('recovery')})
-    # Older releases copied the pre-splice snapshot into every moved take.
-    if len(scenes) > 1 and any(m.get('spliced') for _, m in takes):
-        from .project import _story_for_chain
-        cards = _story_for_chain(takes, None)
-        for number, ((_, meta), scene) in enumerate(zip(takes, scenes), 1):
-            if meta.get('spliced') and scene.get('recovery'):
-                scene['recovery'] = relink_snapshot(scene['recovery'], cards, number)
+    # Older releases copied the pre-splice snapshot into every moved take. A film
+    # is a whole chain; a single preview reads the chain that leads to its scene.
+    cards = None
+    for (ref, meta), scene in zip(takes, scenes):
+        if stale_snapshot(ref, meta):
+            if cards is None and len(takes) > 1:
+                from .project import _story_for_chain
+                cards = _story_for_chain(takes, None)
+            scene['recovery'] = current_snapshot(ref, meta, cards)
     payload = {'schema': SCHEMA, 'scenes': scenes}
     if befores:
         payload['befores'] = [{'label': m.get('label'), 'timeline': m.get('timeline'), 'before': m.get('before'),
@@ -203,13 +257,14 @@ def video_tags(takes, mode='RECOVERY', befores=None):
     return tags
 
 
-def relinked_preview(path):
+def relinked_preview(path, number):
     """An old cached MP4 may predate the snapshot fix. Never rewrite the take."""
     import av
     try:
         with av.open(str(path), format='mp4') as clip:
             payload = json.loads(clip.metadata['longforge_recovery'])
-            return payload['scenes'][0]['recovery']['relinked'] is True
+            snapshot = payload['scenes'][0]['recovery']
+            return snapshot['relinked'] is True and snapshot['scene'] == number
     except (OSError, ValueError, KeyError, TypeError, IndexError, RecursionError):
         return False
 

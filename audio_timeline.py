@@ -41,8 +41,8 @@ def pcm_cache(path, signature):
     from .media_loader import _check_interrupt, aligned_audio
     if source_signature(path) != signature:
         raise ValueError(f'{path.name}: source audio changed. Run the workflow again to reload it.')
-    # v3 includes internal timeline gaps and overlapping timestamp repairs.
-    key = hashlib.sha256(json.dumps(['longforge-pcm-f32le-v3', str(path), signature]).encode()).hexdigest()
+    # v6 evaluates the 50 ms boundary without rounding the two timestamps separately.
+    key = hashlib.sha256(json.dumps(['longforge-pcm-f32le-v6', str(path), signature]).encode()).hexdigest()
     root = Path(folder_paths.get_temp_directory()) / 'h3_longforge_audio'
     final = root / (key + '.pcm')
     # A separate name marks an intentionally empty result. An empty ordinary PCM

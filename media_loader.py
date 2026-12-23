@@ -1,4 +1,5 @@
 """Local reference media using ComfyUI's existing Pillow/PyAV dependencies."""
+from fractions import Fraction
 from pathlib import Path
 import json
 import math
@@ -15,7 +16,7 @@ TIMESTAMP_TOLERANCE = 1.5e-3
 # A soundtrack that starts later (or earlier) than the video keeps that delay. Offsets up
 # to 50 ms are encoder priming (AAC, MP3, Opus) or muxing jitter, not a delay of the
 # recording, and are left as before.
-AUDIO_LEAD_IGNORE = 0.05
+AUDIO_LEAD_IGNORE = Fraction(1, 20)
 MAX_AUDIO_SECONDS = 16
 
 
@@ -259,21 +260,31 @@ def load_video(path, start=0, end=0, max_edge=1024):
     return torch.from_numpy(np.stack(frames)).float() / 255.0
 
 
-def audio_lead_samples(container, first_frame, rate=32000):
-    """Samples of silence before a video file's soundtrack starts (negative: samples to drop).
+def film_clock_origin(container):
+    """Container time of the first picture, or None for a file without a video stream.
 
-    The film clock starts with the video stream (load_video subtracts its start time),
-    so audio placed later by its timestamps starts later on the film clock too. Files
-    without a video stream (or with only cover art) start with their audio.
+    load_video subtracts the same start time. Cover art is not a video stream.
     """
     import av
     attached = getattr(getattr(av.stream, 'Disposition', None), 'attached_pic', None)
     video = next((stream for stream in container.streams.video
                   if attached is None or not (stream.disposition & attached)), None)
-    if video is None or first_frame is None or first_frame.time is None:
+    if video is None:
+        return None
+    return (video.start_time or 0) * Fraction(video.time_base) if video.time_base else Fraction(0)
+
+
+def audio_lead_samples(container, first_frame, rate=32000):
+    """Samples of silence before a video file's soundtrack starts (negative: samples to drop).
+
+    Audio placed later by its timestamps starts later on the film clock too. Files
+    without a video stream start with their audio.
+    """
+    origin = film_clock_origin(container)
+    if origin is None or first_frame is None or first_frame.pts is None or not first_frame.time_base:
         return 0
-    origin = float((video.start_time or 0) * video.time_base) if video.time_base else 0.0
-    lead = float(first_frame.time) - origin
+    # Subtract exact timestamps before comparing with the inclusive 50 ms limit.
+    lead = first_frame.pts * Fraction(first_frame.time_base) - origin
     return round(lead * rate) if abs(lead) > AUDIO_LEAD_IGNORE else 0
 
 
@@ -283,7 +294,6 @@ def aligned_audio(container, rate=32000):
     Always round absolute offsets, never individual packet durations.
     """
     import av
-    from fractions import Fraction
     resampler = None
     start = expected = None
     cursor = written = 0
@@ -306,13 +316,19 @@ def aligned_audio(container, rate=32000):
         _check_interrupt()
         pts = frame.pts * Fraction(frame.time_base) if frame.pts is not None and frame.time_base else None
         if resampler is None:
+            # Compare with the film clock itself, not with the first audio packet: a
+            # small ignored start offset and later gaps must not add up beyond the limit.
+            start = film_clock_origin(container)
             cursor = audio_lead_samples(container, frame, rate)
             expected = Fraction(cursor, rate)
         if start is None and pts is not None:
             start = pts - expected
         at = pts - start if pts is not None else expected
-        # Tolerate alternating rounded timestamps in WebM/MKV.
-        if abs(at - expected) > max(Fraction(1, 1000), Fraction(2, rate)):
+        # Phones, screen recorders and MediaRecorder write packet timestamps that
+        # jitter by several ms while the samples themselves are continuous. Cutting
+        # at each one inserts clicks, so return to the clock only when the whole
+        # difference, the ignored start offset included, exceeds the same limit.
+        if resampler is not None and abs(at - expected) > AUDIO_LEAD_IGNORE:
             for out in resampler.resample(None):
                 yield from accept(out)
             resampler = None
