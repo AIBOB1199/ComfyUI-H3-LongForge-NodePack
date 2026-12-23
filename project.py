@@ -926,7 +926,7 @@ def scene_status(name, index, revision=None, metadata_mode=None):
             'context_frames': int(meta.get('context_frames',0)),
             'audio_reference_windows': provenance.get('audio_reference_windows', []),
             'thumbnail': storage.media_reference(paths['thumbnail']) if paths['thumbnail'].is_file() else None,
-            'preview': storage.media_reference(paths['preview']) if valid_preview(paths['preview'], meta) else None}
+            'preview': storage.media_reference(paths['preview']) if valid_preview(paths['preview'], meta, ref) else None}
     from .retake import state as retake_state
     edit_state = retake_state(ref)
     status['retake_revision'] = edit_state['revision']

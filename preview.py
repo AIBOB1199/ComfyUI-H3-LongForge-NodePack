@@ -54,7 +54,7 @@ def _readable_clip(identity):
         return next(clip.decode(video=0), None) is not None
 
 
-def valid_preview(path, meta=None):
+def valid_preview(path, meta=None, ref=None):
     try:
         if path.is_symlink() or not path.is_file():
             return False
@@ -62,11 +62,12 @@ def valid_preview(path, meta=None):
         identity = storage._digest_key(path)
         if identity[3] <= 8 or not _readable_clip(identity):
             return False
-        # An older splice preview can decode correctly yet carry a stale
-        # workflow. Use the same test for lazy VAE selection and publishing.
-        if (meta and meta.get('spliced') and (meta.get('provenance') or {}).get('recovery')
-                and path.name.endswith('.recovery.mp4')):
-            return recovery.relinked_preview(path)
+        # An older preview can decode correctly yet carry a stale workflow.
+        # Use the same test for lazy VAE selection and publishing.
+        if (meta and ref and path.name.endswith('.recovery.mp4')
+                and (meta.get('provenance') or {}).get('recovery')
+                and (meta.get('spliced') or recovery.stale_snapshot(ref, meta))):
+            return recovery.relinked_preview(path, recovery.scene_number(meta))
         return True
     except (OSError, ValueError, RuntimeError, EOFError, OverflowError):
         return False
@@ -172,7 +173,7 @@ def scene_thumbnail(ref):
 
 def preview_scene(latent, video_vae, audio_vae, ref, overlap, crf=20, meta=None, metadata_mode='RECOVERY', capture_base_frame=None, tail=0):
     existing = available_preview_paths(ref, metadata_mode)['preview']
-    if valid_preview(existing, meta):
+    if valid_preview(existing, meta, ref):
         scene_thumbnail(ref)
         return existing
     video, audio, timeline = storage.validate_latent(latent)
@@ -237,10 +238,10 @@ def preview_scene(latent, video_vae, audio_vae, ref, overlap, crf=20, meta=None,
             try:
                 storage.publish_once(source, target)
             except FileExistsError:
-                if target == final and not valid_preview(final, meta):
+                if target == final and not valid_preview(final, meta, ref):
                     if target.is_symlink():
                         raise ValueError('Invalid preview cache location.')
                     os.replace(source, target)
-        if not valid_preview(final, meta):
+        if not valid_preview(final, meta, ref):
             raise ValueError('Could not create a readable scene preview.')
     return final

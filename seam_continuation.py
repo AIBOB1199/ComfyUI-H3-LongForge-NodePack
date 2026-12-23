@@ -1,7 +1,6 @@
 """Phase-aligned continuation from an earlier point in a saved take."""
 from __future__ import annotations
 
-import copy
 import math
 
 from . import storage
@@ -99,7 +98,8 @@ def save_shortened(name, reference):
             latent[key] = meta[saved]
     if 'delivery_video' in tensors:
         latent[storage.DELIVERY_VIDEO_KEY] = tensors['delivery_video'][:, :, :steps]
-    provenance = copy.deepcopy(meta.get('provenance') or {})
+    from .recovery import shortened_provenance
+    provenance = shortened_provenance(verified, meta)
     provenance['continuation_cut'] = {'method': METHOD, 'source_take': verified}
     short, short_meta = storage.save_take(latent, name, meta['label'], provenance)
     return short, short_meta, meta

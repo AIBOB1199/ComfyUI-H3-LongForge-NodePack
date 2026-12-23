@@ -121,7 +121,8 @@ def apply(body: dict) -> dict:
             latent[HANDOVER_KEY] = copy.deepcopy(meta['video_handover'])
         if 'delivery_video' in tensors:
             latent[storage.DELIVERY_VIDEO_KEY] = tensors['delivery_video'][:,:,:steps].contiguous().clone()
-        provenance = copy.deepcopy(meta.get('provenance') or {})
+        from .recovery import shortened_provenance
+        provenance = shortened_provenance(ref, meta)
         provenance['longforge_version']=VERSION
         provenance['continuation_cut'] = dict(choice, source_take=ref,
             decode_source_take=storage.decode_source_reference(ref), method='LAST FRAME')

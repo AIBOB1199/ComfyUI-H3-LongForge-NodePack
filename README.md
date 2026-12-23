@@ -1,10 +1,12 @@
-# H3 LongForge 8.0.6
+# H3 LongForge 8.0.7
 
 **Официальный репозиторий LongForge от AIBOB / Official LongForge repository by AIBOB.**
 
 **EN | [Русский ниже](#русский)** · [Full RU/EN guide](README_8.0_RU_EN.md)
 
 LongForge is a ComfyUI node pack for building multi-scene MiniMax H3 films in FL2VA and REF2VA.
+
+**8.0.7 · Reference audio and long queues.** Reference and Follow audio from phones, screen recorders and browsers no longer gets clicks: packet timestamps that jitter by a few milliseconds no longer cut the sound. The start offset and later gaps count together, and the sound follows the video clock again once the total exceeds 50 ms. During a render the editor reads the ComfyUI queue less often, which matters with several large workflows waiting. **Continue here** and **Geiru Drop** now also correct the scene number in films with a Bridge or Replace made before 8.0.6. If a scene was already shortened in an older version, run **PREVIEW SELECTED** or **EXPORT FILM** again: the new MP4 opens the right scene. If clicks were heard in earlier results, generate those scenes again; saved takes are not changed.
 
 **8.0.6 · Project recovery and audio.** New exports and regenerated previews keep the correct scene selection after Bridge or Replace. For older projects, run **PREVIEW SELECTED** or **EXPORT FILM** again to refresh the metadata. **Check project** flags an incorrect scene count, film end or import offset. If the saved chain verifies, **Recover project** backs up head.json and corrects those fields without changing your takes or drafts. Export applies the ending audio fade once when removing import padding. Context Preview no longer cancels when an unconnected input appears after switching ImageScale.
 
@@ -24,6 +26,8 @@ Use a ComfyUI build with native MiniMax H3 support and the V3 API. Select compat
 Semantic Bridge defaults to Bypass. If testing a compatible adapter, try strength 0.10 first. Model and adapter weights are not included.
 
 ## Русский
+
+**8.0.7 · Звук референсов и длинные очереди.** В звуке Reference и Follow из видео с телефона, записи экрана или браузера больше не появляются щелчки: дрожание меток времени на несколько миллисекунд больше не режет звук. Начальный сдвиг и последующие паузы считаются вместе: как только расхождение с видео превышает 50 мс, звук возвращается на своё место. Во время рендера редактор реже читает очередь ComfyUI, это заметно, когда ждут несколько больших workflow. **Continue here** и **Geiru Drop** теперь исправляют номер сцены и в фильмах, где Bridge или Replace сделан до 8.0.6. Если сцену уже укоротили в старой версии, повторите **PREVIEW SELECTED** или **EXPORT FILM**: новый MP4 откроет нужную сцену. Если в прошлых результатах слышны щелчки, сгенерируйте эти сцены заново; сохранённые дубли не меняются.
 
 **8.0.6 · Восстановление и звук.** После Bridge и Replace в новых MP4 сохраняется правильный номер сцены. Для старого проекта повторите **PREVIEW SELECTED** или **EXPORT FILM**, чтобы обновить данные восстановления. **Check project** выявляет неверное число сцен, конец фильма и отступ импорта. Если цепочка цела, **Recover project** сохраняет копию head.json и исправляет эти поля, сохраняя дубли и черновики. При удалении отступа импорта звук в конце затухает один раз. Context Preview больше не отменяется из-за пустого входа при переключении ImageScale.
 
