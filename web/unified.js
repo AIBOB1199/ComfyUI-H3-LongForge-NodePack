@@ -167,6 +167,9 @@ function beginRenderTask(renderer, detail) {
     if (renderer._lfRenderTask?.prompt_id !== id) {
         rememberRenderFinished(renderer, renderer._lfRenderTask?.prompt_id);
         renderer._lfRenderTask = {prompt_id:id, project:detail.project};
+        renderer._lfRenderPhase?.(detail);
+        reconcileAssistantQueue({soon:true});
+        return;
     }
     renderer._lfRenderPhase?.(detail);
     reconcileAssistantQueue();
@@ -228,6 +231,12 @@ async function recoverRenderResult(renderer, task) {
 }
 
 let assistantQueueCheck = null, assistantQueueChecking = false;
+// /queue returns every pending prompt with its whole workflow. A long render is
+// confirmed there once and then checked less often; queue events restore the
+// short interval, so only a lost event waits for the longer one.
+const TASK_POLL_MIN = 1500, TASK_POLL_MAX = 30000;
+// taskPollDelay is for the next timer; taskPollArmed is what the waiting timer was set with.
+let taskPollDelay = TASK_POLL_MIN, taskPollArmed = 0, taskPollSoon = false;
 function watchedTasks() {
     const result = [];
     for (const node of nodes()) {
@@ -240,11 +249,23 @@ function watchedTasks() {
     }
     return result;
 }
-function reconcileAssistantQueue() {
+function reconcileAssistantQueue({soon = false} = {}) {
+    if (soon) {
+        taskPollSoon = true;
+        taskPollDelay = TASK_POLL_MIN;
+        // Replace only a long timer. Repeated events must not postpone a quick one.
+        if (assistantQueueCheck !== null && taskPollArmed > TASK_POLL_MIN) {
+            clearTimeout(assistantQueueCheck);
+            assistantQueueCheck = null;
+        }
+    }
     if (assistantQueueCheck !== null || assistantQueueChecking || !watchedTasks().length) return;
+    taskPollArmed = taskPollDelay;
     assistantQueueCheck = setTimeout(async () => {
         assistantQueueCheck = null;
         assistantQueueChecking = true;
+        taskPollSoon = false;
+        let waiting = true;
         try {
             const watched = watchedTasks();
             // A missing/unreachable queue is UNKNOWN, not an empty queue.
@@ -257,8 +278,10 @@ function reconcileAssistantQueue() {
                 const ids = await queue;
                 if (!active(node, task)) return;
                 if (recovered !== 'terminal_missing' && (ids === null || ids.has(String(task.prompt_id)))) {
+                    if (ids === null) waiting = false;
                     task.missingChecks = 0; task.historyFailures = 0; return;
                 }
+                waiting = false;
                 if (recovered === 'unavailable') {
                     task.historyFailures = (task.historyFailures || 0) + 1;
                     task.missingChecks = 0;
@@ -272,8 +295,12 @@ function reconcileAssistantQueue() {
                 finish(node, task, {exception_message:`The ${label} task ended and no matching result was found in history.`}, 'queue_removed');
             }));
         } catch { /* A missing queue response never cancels an actual task. */ }
-        finally { assistantQueueChecking = false; reconcileAssistantQueue(); }
-    }, 1500);
+        finally {
+            assistantQueueChecking = false;
+            taskPollDelay = waiting && !taskPollSoon ? Math.min(TASK_POLL_MAX, taskPollDelay * 2) : TASK_POLL_MIN;
+            reconcileAssistantQueue();
+        }
+    }, taskPollDelay);
 }
 
 // Scope readable guide typography to our workflow notes, leaving other notes alone.
@@ -2652,7 +2679,7 @@ app.registerExtension({
                     if(early)finishAssistantTask(assistant,early.detail,early.name);
                 }
                 // The status/finished event can precede the queue HTTP response.
-                reconcileAssistantQueue();
+                reconcileAssistantQueue({soon:true});
                 return response;
             };
         }
@@ -2690,7 +2717,7 @@ app.registerExtension({
 api.addEventListener("longforge.progress", event => {
     for (const node of nodes()) if (node.comfyClass === "LongForgeProject" && widget(node, "project_name")?.value === event.detail.project) node._lfProgress?.(event.detail.head);
 });
-api.addEventListener('status', reconcileAssistantQueue);
+api.addEventListener('status', () => reconcileAssistantQueue({soon:true}));
 // New frontends can filter node.onExecuted for direct API submissions. Route
 // our own matching response explicitly, without changing other nodes/routes.
 api.addEventListener('executed', event => {
