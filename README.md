@@ -19,6 +19,8 @@ LongForge is a ComfyUI node pack for building multi-scene MiniMax H3 films in FL
 - [Main film workflow](workflows/H3_LongForge_FL2VA_REF2VA_v8.0.json)
 - [RefMod Studio](workflows/RefMod_Studio_v8.0.json)
 
+**09a · [H3 Hourglass](https://github.com/alisson-anjos/ComfyUI-H3-Hourglass)** is an optional H3 sampling accelerator by Alisson Anjos. It is bypassed by default. Install and update it separately. If ComfyUI reports a missing node, install it from the link or use the original workflow from the [8.0.7 release](https://github.com/AIBOB1199/ComfyUI-H3-LongForge-NodePack/releases/tag/v8.0.7). Use **GUIDE** or **LAST FRAME** for continuation. Bypass 09a for **PROTECTED**, **Geiru Drop**, **Bridge** and **Retake**.
+
 **Manual install:** Place this repository's contents in `ComfyUI/custom_nodes/ComfyUI-H3-LongForge-NodePack/` (no nested copy). Install `requirements.txt` with ComfyUI's Python, restart ComfyUI, then open a workflow. If upgrading from a ZIP install, replace the old node pack rather than keeping two copies. Keep saved projects.
 
 Use a ComfyUI build with native MiniMax H3 support and the V3 API. Select compatible model files in the workflow. The full film workflow references KJNodes, VEDA, and NVIDIA RTX VFX nodes, which are installed separately. Bypassing a node does not install its node type. See the full guide for dependencies, FFmpeg, and model setup.
@@ -42,6 +44,8 @@ LongForge — набор нод для многосценного видео в 
 - [Основной workflow для видео](workflows/H3_LongForge_FL2VA_REF2VA_v8.0.json)
 - [RefMod Studio](workflows/RefMod_Studio_v8.0.json)
 - [Полная инструкция RU/EN](README_8.0_RU_EN.md)
+
+**09a · [H3 Hourglass](https://github.com/alisson-anjos/ComfyUI-H3-Hourglass)** — внешняя нода Alisson Anjos для ускорения генерации видео на H3. В шаблоне она выключена (Bypass). Устанавливается и обновляется отдельно. Если ComfyUI сообщает о недостающей ноде, установите её по ссылке или используйте исходный workflow 8.0.7 из [релиза](https://github.com/AIBOB1199/ComfyUI-H3-LongForge-NodePack/releases/tag/v8.0.7). Для продолжения выберите **GUIDE** или **LAST FRAME**. Отключите 09a для **PROTECTED**, **Geiru Drop**, **Bridge** и **Retake**.
 
 **Ручная установка:** положи содержимое репозитория в `ComfyUI/custom_nodes/ComfyUI-H3-LongForge-NodePack/` без дополнительной вложенной папки. Установи зависимости из `requirements.txt` через Python от ComfyUI и перезапусти ComfyUI. Если ставишь поверх старой версии, замени нодпак, а не держи две копии. Сохранённые проекты не трогай.
 
