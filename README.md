@@ -1,10 +1,18 @@
-# H3 LongForge 8.0.8
+# H3 LongForge 8.0.9
 
 **Официальный репозиторий LongForge от AIBOB / Official LongForge repository by AIBOB.**
 
 **EN | [Русский ниже](#русский)** · [Full RU/EN guide](README_8.0_RU_EN.md)
 
 LongForge is a ComfyUI node pack for building multi-scene MiniMax H3 films in FL2VA and REF2VA.
+
+**8.0.9 · 13 · HQ Finish**
+
+- **For a scene**, enable **Scene HQ mode**. Use **Scene** for output size and refinement, and **Advanced** for precision, chunking and extra refine controls. For a single saved scene, choose **HQ SELECTED → Run**.
+- **For the film**, leave **Scene HQ mode → OFF** and set **After export · H3 → regen2k** or **ic**. Choose a larger target in **Picture**. Use **Processing** for memory and sampling, **Output** for codec and frame rate, and **Models** for weights. Run **EXPORT FILM → Run** to keep the original plus an upscaled copy with the same audio.
+- **Processing → Split long films** stays available with **Redraw strength = 0**. Keep it on for long films. If you turn it off, **Tile budget** limits the size of a single pass. A saved **windowed** transition remains accessible while redraw is enabled.
+- **Bridge** keeps your selected draft when an insertion finishes between selecting a scene and typing the first character.
+- **Both enabled** means both stages are on. Tabs only change which controls you see. Choose **OFF** on either row to disable that stage. Your settings are retained.
 
 **Upscale the finished film**. **13 · HQ Finish** includes [H3 Video Upsampler 0.7.5 by sandpies](https://github.com/sandpies/ComfyUI-H3-Video-Upsampler). No external upsampler node is required. Get the weights listed in the guide. Leave **Scene HQ mode → OFF** and select **After export · H3 → regen2k**. For a 1 MP source try **2 MP**, **3D**, **Small faces → off**. Use **EXPORT FILM → Run** or **Export when done**. LongForge saves the original and an `.upscaled` copy with the same audio. This pass is off by default. Enable frame interpolation in only one stage (export RIFE/FILM or RTX Frame Generation, or Film RTX). LongForge checks each audio packet and its timing before publishing the second file.
 
@@ -43,6 +51,13 @@ Use a ComfyUI build with native MiniMax H3 support and the V3 API. Select compat
 Semantic Bridge defaults to Bypass. If testing a compatible adapter, try strength 0.10 first. Model and adapter weights are not included.
 
 ## Русский
+
+**8.0.9 · 13 · HQ Finish**
+
+- **Для сцены** включите **Scene HQ mode**. Во вкладке **Scene** задайте размер и параметры детализации. В **Advanced** находятся точность, обработка по частям и дополнительные настройки Refine. Для одной сохранённой сцены выберите **HQ SELECTED → Run**.
+- **Для фильма** оставьте **Scene HQ mode → OFF** и выберите **After export · H3 → regen2k** или **ic**. Во вкладке **Picture** задайте размер больше исходного. **Processing** отвечает за обработку и память, **Output** за кодек и частоту кадров, **Models** за модели. Запустите **EXPORT FILM → Run**. Рядом с оригиналом появится увеличенная копия с той же звуковой дорожкой.
+- **Bridge** сохраняет выбор черновика, даже если вставка закончилась между выбором сцены и первым введённым символом.
+- **Both enabled** означает, что включены оба этапа. Вкладки только переключают видимые параметры. Чтобы отключить этап, выберите **OFF** в соответствующей строке. Значения сохраняются.
 
 **Апскейл готового фильма**. В **13 · HQ Finish** встроен [H3 Video Upsampler 0.7.5 от sandpies](https://github.com/sandpies/ComfyUI-H3-Video-Upsampler). Отдельная установка ноды не нужна. Скачайте веса по таблице в руководстве. Оставьте **Scene HQ mode → OFF**, выберите **After export · H3 → regen2k**. Для исходника около 1 МП начните с **2 MP**, **3D**, **Small faces → off**. Запустите **EXPORT FILM → Run** или включите **Export when done**. LongForge сохранит оригинал и копию `.upscaled` с той же звуковой дорожкой. По умолчанию обработка выключена. Включайте интерполяцию только на одном этапе (RIFE/FILM или RTX Frame Generation при экспорте, либо Film RTX). Перед сохранением второй копии LongForge проверяет аудиопакеты и их тайминг.
 

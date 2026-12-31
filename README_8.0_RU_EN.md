@@ -1,8 +1,16 @@
 # LongForge 8.0 — руководство / User guide
 
-Сборка / Build **8.0.8 · 2026-12-31**
+Сборка / Build **8.0.9 · 2026-12-31**
 
 # RU · LongForge 8.0 — начало работы
+
+**8.0.9 · 13 · HQ Finish**
+
+- **Для сцены** включите **Scene HQ mode**. Во вкладке **Scene** задайте размер и параметры детализации. В **Advanced** находятся точность, обработка по частям и дополнительные настройки Refine. Для одной сохранённой сцены выберите **HQ SELECTED → Run**.
+- **Для фильма** оставьте **Scene HQ mode → OFF** и выберите **After export · H3 → regen2k** или **ic**. Во вкладке **Picture** задайте размер больше исходного. **Processing** отвечает за обработку и память, **Output** за кодек и частоту кадров, **Models** за модели. Запустите **EXPORT FILM → Run**. Рядом с оригиналом появится увеличенная копия с той же звуковой дорожкой.
+- **Processing → Split long films** доступен и при **Redraw strength = 0**. Для длинных фильмов оставьте его включённым. Если выключить разделение, **Tile budget** ограничит размер одного прохода. При включённой перерисовке ранее выбранный переход **windowed** можно сменить и после отключения разделения.
+- **Bridge** сохраняет выбор черновика, даже если вставка закончилась между выбором сцены и первым введённым символом.
+- **Both enabled** означает, что включены оба этапа. Вкладки только переключают видимые параметры. Чтобы отключить этап, выберите **OFF** в соответствующей строке. Значения сохраняются.
 
 **8.0.8 · Своя дорожка на несколько сцен**
 
@@ -197,7 +205,7 @@ Bridge создаёт новую версию активного фильма. �
 | 3D | models/latent_upscale_models | `minimax_h3_latent_upscaler_3d_conv_v1_bf16.safetensors` |
 | 2D | models/latent_upscale_models | `minimax_h3_latent_upscaler_2d_conv_v1_bf16.safetensors` |
 
-**Film settings** меняет видимые поля. Выбранные настройки во всех разделах продолжают действовать.
+Вкладки меняют видимые поля. Выбранные настройки во всех разделах продолжают действовать.
 
 - **Picture** — 3D или 2D, размер, перерисовка, лица и seed. Для сравнения меняйте один параметр за раз.
 - **Processing** — размер блоков в токенах (0 автоматически), сэмплер Regen2K, внимание, разбиение по времени и пространству, соединение частей и кеш VAE во временной папке ComfyUI. Начните с автоматического бюджета и включённых разбиений. Кеш полезен для повторного экспорта тех же кадров. Отключите его при сравнении разных VAE.
@@ -213,7 +221,7 @@ Bridge создаёт новую версию активного фильма. �
 
 # RU · HQ готовых сцен
 
-**13 · HQ Finish:** выберите Mode, затем **Output size → Megapixels / Scale / Exact size**. Показываются только нужные поля. Дополнительные параметры — в **Advanced HQ settings**.
+В **13 · HQ Finish** включите **Scene HQ mode** и откройте **Scene → Output size → Megapixels / Scale / Exact size**. Показываются только нужные поля. Дополнительные параметры — в **Advanced**.
 
 **Улучшить одну готовую сцену:** Open project → выберите карточку → настройте HQ Finish → **Action: HQ SELECTED → Run**. Отдельный MP4 появится в `exports/` проекта и в Render & Export. Основной фильм не меняется; Trim к отдельному клипу не применяется. На Before-карточке получается отдельный клип этой Before.
 
@@ -221,7 +229,7 @@ Bridge создаёт новую версию активного фильма. �
 
 Базовая генерация не повторяется. Для REFINE нужен clean refiner_model; используются сохранённые prompt/seed и текущие подключённые референсы. При ошибке/Cancel активный фильм сохраняется. Повтор HQ SAVED FILM начинает обработку заново. Continue here пока не поддерживается; импортированный источник — только UPSCALE.
 
-**HQ:** в **13 · HQ Finish** появился **Target MP** (0 = использовать Scale; точные ширина/высота главнее). **Refine audio: FROZEN** сохраняет исходный звук; **JOINT** семплирует звук вместе с видео, но в результат также идёт исходный звук. JOINT экспериментальный. Доступна также отдельная HQ-обработка сохранённых сцен.
+**HQ:** в **13 · HQ Finish** выберите **Scene → Output size → Megapixels** и задайте **Target size · MP** (0 = использовать Scale; точные ширина/высота главнее). **Refine audio: FROZEN** сохраняет исходный звук; **JOINT** семплирует звук вместе с видео, но в результат также идёт исходный звук. JOINT экспериментальный. Доступна также отдельная HQ-обработка сохранённых сцен.
 
 **REPLACE SELECTED (experimental):** заменяет один сохранённый тейк с seed + 1, закрепляя его старый латентный конец. Последующие сцены перепривязываются без генерации их данных; их Trim и миниатюры сохраняются. Длительность, overlap и HQ-настройки должны совпадать, AUTO при необходимости замените на MANUAL. Импортированные/Continue here тейки для этой операции не поддерживаются. Новый тейк начинает с полного Trim; старая цепочка остаётся в Saved chains. Проверьте визуальные и звуковые стыки: сохранение латентов не гарантирует незаметного перехода.
 
@@ -476,6 +484,14 @@ RefMod-инструменты адаптированы из [ComfyUI-MiniMaxH3Mo
 
 # EN · LongForge 8.0 — quick start
 
+**8.0.9 · 13 · HQ Finish**
+
+- **For a scene**, enable **Scene HQ mode**. Use **Scene** for output size and refinement, and **Advanced** for precision, chunking and extra refine controls. For a single saved scene, choose **HQ SELECTED → Run**.
+- **For the film**, leave **Scene HQ mode → OFF** and set **After export · H3 → regen2k** or **ic**. Choose a larger target in **Picture**. Use **Processing** for memory and sampling, **Output** for codec and frame rate, and **Models** for weights. Run **EXPORT FILM → Run** to keep the original plus an upscaled copy with the same audio.
+- **Processing → Split long films** stays available with **Redraw strength = 0**. Keep it on for long films. If you turn it off, **Tile budget** limits the size of a single pass. A saved **windowed** transition remains accessible while redraw is enabled.
+- **Bridge** keeps your selected draft when an insertion finishes between selecting a scene and typing the first character.
+- **Both enabled** means both stages are on. Tabs only change which controls you see. Choose **OFF** on either row to disable that stage. Your settings are retained.
+
 **8.0.8 · One soundtrack across scenes**
 
 Choose **REF2VA** in **11 · Video & Continuity**. Add an audio file to **Reference Media** and select an **Audio use** mode.
@@ -669,7 +685,7 @@ In **11**, select video continuation and audio rules. Start with **MANUAL, overl
 | 3D | models/latent_upscale_models | `minimax_h3_latent_upscaler_3d_conv_v1_bf16.safetensors` |
 | 2D | models/latent_upscale_models | `minimax_h3_latent_upscaler_2d_conv_v1_bf16.safetensors` |
 
-**Film settings** changes which controls are visible. The values on all pages still apply.
+Tabs change which controls are visible. The values on all pages still apply.
 
 - **Picture** selects 3D or 2D, size, redraw, faces and seed. Change one setting at a time when comparing clips.
 - **Processing** controls the token budget (0 for automatic), Regen2K sampler, attention, temporal chunks, spatial tiles, joins and the VAE cache in ComfyUI's temporary folder. Start with automatic sizing and both splits enabled. Use the cache to export identical frames again. Disable it when comparing VAEs.
@@ -685,7 +701,7 @@ In **11**, select video continuation and audio rules. Start with **MANUAL, overl
 
 # EN · HQ for saved scenes
 
-**13 · HQ Finish:** choose Mode, then **Output size → Megapixels / Scale / Exact size**. Only relevant fields are shown; other controls are under **Advanced HQ settings**.
+In **13 · HQ Finish**, enable **Scene HQ mode** and open **Scene → Output size → Megapixels / Scale / Exact size**. Only relevant fields are shown; other controls are under **Advanced**.
 
 **One saved scene:** Open project → select a card → configure HQ Finish → **Action: HQ SELECTED → Run**. A separate full-scene MP4 is saved in the project’s `exports/` and shown in Render & Export. The active film stays unchanged; export trim is not applied to this standalone clip. On a Before card, the clip is that Before scene.
 
@@ -693,7 +709,7 @@ In **11**, select video continuation and audio rules. Start with **MANUAL, overl
 
 Base generation is not repeated. REFINE needs clean refiner_model and uses saved prompts/seeds plus currently connected references. Failure/cancellation preserves the active film. Repeating HQ SAVED FILM starts again. Continue here cuts are unsupported; imported source supports UPSCALE only.
 
-**HQ:** **13 · HQ Finish** adds **Target MP** (0 uses Scale; explicit width/height takes priority). **Refine audio: FROZEN** keeps original audio; **JOINT** samples audio with video but still keeps the original audio in the result. JOINT is experimental. Saved-scene HQ processing is also available.
+**HQ:** **13 · HQ Finish** offers **Scene → Output size → Megapixels** with **Target size · MP** (0 uses Scale; explicit width/height takes priority). **Refine audio: FROZEN** keeps original audio; **JOINT** samples audio with video but still keeps the original audio in the result. JOINT is experimental. Saved-scene HQ processing is also available.
 
 **REPLACE SELECTED (experimental):** remakes one saved take with seed + 1 and pins its old latent ending. Successors are re-parented without generating their tensor payloads, preserving their Trim and thumbnails. Duration, overlap and HQ settings must match; use MANUAL if AUTO chooses another overlap. Imported/Continue here takes are unsupported for replacement. The new take starts untrimmed; the old chain remains in Saved chains. Review visual/audio joins: identical latent endings do not guarantee an invisible transition.
 

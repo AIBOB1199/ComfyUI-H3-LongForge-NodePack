@@ -2201,3 +2201,50 @@
 .lf-health-error { color: #ffada8; }
 .lf-health-warn { color: #ffd18d; }
 .lf-health .lf-draft-actions { flex-shrink: 0; }
+
+/* HQ Finish uses native inputs and a compact LongForge section switcher. */
+.lf-panel.lf-hq {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border-radius: var(--lf-radius-md);
+  height: 100%;
+}
+.lf-hq .lf-hq-info {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-inline: 4px;
+  color: var(--lf-accent);
+  font-size: 12px;
+  line-height: 1.25;
+}
+.lf-hq.lf-hq-warn .lf-hq-info { color: var(--lf-warn); }
+.lf-hq .lf-hq-info svg { flex: 0 0 15px; width: 15px; height: 15px; }
+.lf-hq .lf-hq-info strong { font-weight: 600; white-space: nowrap; }
+.lf-hq .lf-hq-info span { color: var(--lf-text-secondary); }
+.lf-hq .lf-hq-sections { display: flex; gap: 4px; }
+.lf-hq .lf-hq-sections button {
+  flex: 1 1 auto;
+  font-size: 12px;
+  line-height: 1.2;
+  min-height: 27px;
+  padding: 4px 6px;
+  white-space: nowrap;
+  box-shadow: none;
+}
+.lf-hq .lf-hq-sections button[aria-pressed="true"] {
+  background: var(--lf-accent-dim);
+  border-color: var(--lf-accent-border);
+  color: var(--lf-accent-hover);
+  font-weight: 600;
+}
+.lf-hq .lf-hq-sections button:focus-visible { outline: 2px solid var(--lf-accent); outline-offset: -2px; }
+.lf-hq .lf-hq-both button[data-section="Picture"] { margin-left: 6px; }
+@container (max-width: 462px) {
+  .lf-hq .lf-hq-sections { gap: 3px; }
+  .lf-hq .lf-hq-sections button { font-size: 11px; padding-inline: 3px; }
+  .lf-hq .lf-hq-info { font-size: 11px; }
+}
