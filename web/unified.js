@@ -1,5 +1,5 @@
 import { uiText } from "./localization.js";
-import { setupAssistant, setupHQOptions, setupExportOptions, setupSourceVideo, assistantSignature } from './options.js';
+import { setupAssistant, setupHQOptions, setupExportOptions, setupSourceVideo, assistantSignature } from './options.js?v=809.2';
 import { bindWidget, restoreWidgetBindings, flushWidgetBindings } from './widget_helpers.js';
 import { localizeDefinition, localizeNode, minimumNodeWidth } from './presentation.js';
 import { VIDEO_FIELDS, validVideoValue, repairVideoData as migrateVideoData } from "./audio_settings.js";
@@ -25,7 +25,7 @@ import { restoreMerge, restoredBefores, resolveSource, chainState, cleanupPlan, 
 
 if (typeof document !== "undefined" && document.head) {
     const style = document.createElement("link"); style.rel = "stylesheet";
-    style.href = new URL("./panels.css", import.meta.url).href; document.head.append(style);
+    style.href = new URL("./panels.css?v=809", import.meta.url).href; document.head.append(style);
 }
 
 const widget = (node, name) => node?.widgets?.find(w => w.name === name);
@@ -2398,7 +2398,14 @@ function setupEditor(node) {
         } catch { /* A draft remains usable if no backend connection is available. */ }
     };
     node._lfProgress = head => {
-        const bridged = acceptBridgeHead(head);
+        // Bridge can reach the editor first via progress or project sync, then
+        // again via the render result. Keep the card that the first merge selected,
+        // even between the user's click and the first keystroke. Still refresh the
+        // head and preview below. A different revision gets normal selection rules.
+        const repeatBridge = head?.bridge?.source_revision && head.revision &&
+            head.revision === savedHead?.revision &&
+            head.bridge.source_revision === savedHead?.bridge?.source_revision;
+        const bridged = acceptBridgeHead(head) || repeatBridge;
         requestSerial++; openProject.disabled = false; openProject.textContent = uiText("Open project");
         const wasViewingPending = selected >= cursor;
         // An import replaces only card 1; prompts typed while it encoded are kept.

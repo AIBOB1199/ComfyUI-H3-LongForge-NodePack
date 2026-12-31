@@ -2,7 +2,7 @@ import { setupAssistantContext } from './assistant_context.js';
 import { uiText } from "./localization.js";
 import { el } from './ui.js';
 import { bindWidget } from './widget_helpers.js';
-import { setupHQControls } from './hq_controls.js';
+import { setupHQControls } from './hq_controls.js?v=809.2';
 import { syncRTXWidgetSockets } from './rtx_export.js';
 const widget = (node, name) => node?.widgets?.find(w => w.name === name);
 function show(w, visible) {
