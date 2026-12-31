@@ -98,6 +98,7 @@ def save_shortened(name, reference):
             latent[key] = meta[saved]
     if 'delivery_video' in tensors:
         latent[storage.DELIVERY_VIDEO_KEY] = tensors['delivery_video'][:, :, :steps]
+    storage.copy_locked_pcm(verified, meta, latent)
     from .recovery import shortened_provenance
     provenance = shortened_provenance(verified, meta)
     provenance['continuation_cut'] = {'method': METHOD, 'source_take': verified}

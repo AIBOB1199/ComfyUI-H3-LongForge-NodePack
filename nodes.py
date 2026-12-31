@@ -3,7 +3,7 @@ import json
 import math
 import os
 from comfy_api.latest import io, ui
-from . import engine, storage, hq
+from . import engine, storage, hq, film_upscale
 from .core.audio_transition import normalize_settings
 
 JOB = io.Custom('LONGFORGE_JOB')
@@ -99,7 +99,10 @@ class PromptAssistant(io.ComfyNode):
                     io.Combo.Input('backend', options=['NATIVE','LOCAL','TRANSFORMERS','GGUF','OLLAMA','SERVER'], default='NATIVE'),
                     io.Combo.Input('local_model', display_name='Local model · models/llm', options=model_choices(), default='SELECT MODEL'),
                     io.Combo.Input('mmproj', display_name='GGUF vision projection', options=projection_choices(), default='NONE'),
-                    io.String.Input('server_url', display_name='Server base URL', default='http://127.0.0.1:11434'),
+                    io.String.Input('server_url', display_name='Server base URL', default='http://127.0.0.1:11434',
+                                    tooltip='Ollama defaults to local port 11434. SERVER defaults to http://127.0.0.1:8080/v1. '
+                                            'Other base URLs must be approved in LONGFORGE_LLM_OLLAMA_URLS or LONGFORGE_LLM_SERVER_URLS '
+                                            'on the ComfyUI host. Remote URLs require public HTTPS. Redirects are disabled.'),
                     io.String.Input('server_model', display_name='Server model name', default=''),
                     io.Boolean.Input('vision', display_name='Let assistant see pictures', default=False),
                     io.Int.Input('max_images', display_name='Image budget', default=8, min=1, max=12),
@@ -447,7 +450,7 @@ class HQFinish(io.ComfyNode):
     def define_schema(cls):
         import comfy.samplers
         return io.Schema(node_id='LongForgeHQFinish', display_name='LongForge • HQ Finish (optional)', category=CATEGORY,
-            inputs=[io.Combo.Input('mode', display_name='HQ mode', options=['OFF', 'UPSCALE', 'UPSCALE + REFINE'], default='OFF',
+            inputs=[io.Combo.Input('mode', display_name='Scene HQ mode', options=['OFF', 'UPSCALE', 'UPSCALE + REFINE'], default='OFF',
                                    tooltip='OFF keeps native scene latents. UPSCALE adds learned 3D latent upscale. UPSCALE + REFINE runs H3 refinement afterward. Refine audio controls sampling; delivered audio always stays unchanged.'),
                     io.Combo.Input('model_name', display_name='3D upscaler model', options=hq.model_choices(), default=hq.MODEL_PLACEHOLDER),
                     io.Float.Input('scale', display_name='Output scale · exact size 0 × 0', default=2.0, min=1.0, max=4.0, step=0.05,
@@ -475,9 +478,10 @@ class HQFinish(io.ComfyNode):
                     io.Float.Input('target_megapixels', display_name='Target megapixels · 0 = off', default=0.0, min=0.0, max=16.0, step=0.1, advanced=True, optional=True,
                                    tooltip='Workflow-style sizing (1 MP = 1024x1024 px, source aspect, aligned to 32). Used when Exact width/height are 0; overrides Scale.'),
                     io.Combo.Input('refine_audio', display_name='Refine audio handling', options=['FROZEN', 'JOINT'], default='FROZEN', advanced=True, optional=True,
-                                   tooltip='FROZEN: audio is clean and untouched during refine. JOINT: workflow style - audio is re-noised and sampled with the video, then discarded; the base audio is kept.')],
+                                   tooltip='FROZEN: audio is clean and untouched during refine. JOINT: workflow style - audio is re-noised and sampled with the video, then discarded; the base audio is kept.'),
+                    *film_upscale.inputs(io)],
             outputs=[HQ.Output('hq_settings')],
-            description='Optional per-scene delivery branch. Continuation uses the untouched native AV latent. Refine uses the separate clean refiner-model input; delivered audio remains the base audio in both FROZEN and JOINT modes.')
+            description='Optional per-scene delivery branch. Continuation uses the untouched native AV latent. Refine uses the separate clean refiner-model input; delivered audio remains the base audio in both FROZEN and JOINT modes. After export optionally enlarges the assembled film with the built-in sandpies H3 Video Upsampler.')
 
     @classmethod
     def execute(cls, **kwargs):
@@ -709,6 +713,10 @@ class Render(io.ComfyNode):
         need = engine.required_models(job, kwargs.get('metadata_mode', 'RECOVERY'))
         if job['action'] == 'IMPORT VIDEO' and 'hq_settings' in kwargs: need += ['hq_settings']
         exporting = job['action'] == 'EXPORT FILM' or (job.get('export_when_done') and job['action'] in engine.GENERATE_ACTIONS)
+        if exporting and 'hq_settings' in kwargs and 'hq_settings' not in need:
+            need.append('hq_settings')
+        if exporting and film_upscale.needs_clip(kwargs.get('hq_settings')) and 'clip' not in need:
+            need.append('clip')
         if exporting and 'export_settings' in kwargs:
             need += ['export_settings']
             if (kwargs.get('export_settings') or {}).get('interpolation_factor', 1) > 1: need += ['interpolation_model']
@@ -740,7 +748,7 @@ class Render(io.ComfyNode):
             if light:
                 return light
             if cls._export_only_retry(job, kwargs):
-                return []
+                return ['clip'] if 'clip' in missing and film_upscale.needs_clip(hq_settings) else []
         return missing
 
     @classmethod
@@ -782,6 +790,9 @@ class Render(io.ComfyNode):
                 instance.send_sync('longforge.phase', dict(render_identity, label=label, scene=scene))
 
         status('Preparing render', None)
+        exporting = job['action'] == 'EXPORT FILM' or (job.get('export_when_done') and job['action'] in engine.GENERATE_ACTIONS)
+        plan = film_upscale.prepare(hq_settings, export_settings, clip) if exporting else None
+        hq_settings = film_upscale.native(hq_settings)
 
         if (model is None and job.get('export_when_done') and job['action'] in engine.GENERATE_ACTIONS
                 and (job.get('run_mode') == 'ALL PENDING' or job['action'] == 'REPLACE SELECTED') and job['indices']
@@ -795,7 +806,7 @@ class Render(io.ComfyNode):
             snapshot = recovery.capture(getattr(cls.hidden, 'prompt', None), getattr(cls.hidden, 'extra_pnginfo', None), getattr(cls.hidden, 'unique_id', None))
         result = engine.run(job, video_settings, sampling, model, clip, video_vae, audio_vae, media, preview_new_scene,
                             export_crf, repair_audio_seams, repair_video_seams, fade_edges=fade_film_edges,
-                            encoding_speed=encoding_speed, notify=notify, status=status, graph_snapshot=snapshot,
+                            encoding_speed=encoding_speed, notify=notify, status=status, graph_snapshot=snapshot, film_plan=plan,
                             metadata_mode=metadata_mode, hq_settings=hq_settings, refiner_model=refiner_model,
                             diagnostic_wavs=diagnostic_wavs,
                             seam_request=seam_request,
@@ -910,7 +921,13 @@ class ExportSettings(io.ComfyNode):
                         tooltip='0 = no change, 1 = full correction towards the reference scene (always bounded).'),
                     io.Int.Input('color_reference_scene', display_name='Color reference scene', default=1, min=1, max=9999, step=1, optional=True,
                         tooltip='Scene number (1 = Scene 1 of the active film) whose look the other scenes, Before scenes included, are pulled towards. '
-                                'A Before scene cannot be the reference.')],
+                                'A Before scene cannot be the reference.'),
+                    io.Combo.Input('audio_master', display_name='Audio master', options=['AUTO', 'VAE', 'ORIGINAL TRACK', 'MIX (BGM + VAE)'], default='AUTO', optional=True,
+                        tooltip='AUTO selects ORIGINAL TRACK (48 kHz) for Lock track (1:1), MIX (BGM + VAE) with auto-ducking for Background mix (1:1), or Audio VAE otherwise. MIX (BGM + VAE) layers the clean source music under H3 SFX/speech with automatic ducking.'),
+                    io.Combo.Input('audio_bitrate', display_name='Audio bitrate', options=['192k', '320k', 'FLAC'], default='192k', optional=True,
+                        tooltip='AAC/Opus audio bitrate. FLAC is lossless and requires MKV container.'),
+                    io.Combo.Input('audio_mastering', display_name='Audio mastering', options=['OFF', 'CLEAR', 'DYNAMIC'], default='OFF', optional=True,
+                        tooltip='Optional FFmpeg mastering chain for generated VAE audio (high-pass, EQ, loudnorm, limiter). CLEAR suits dialogue/general scenes; DYNAMIC suits action/music/SFX. Automatically skipped when the original locked track is used.')],
             outputs=[EXPORT.Output('export_settings')])
     @classmethod
     def execute(cls, rtx=None, **kwargs):

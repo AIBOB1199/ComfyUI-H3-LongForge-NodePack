@@ -1,4 +1,4 @@
-"""Frame-addressed audio references; one streaming PCM cache per source file."""
+"""Frame-addressed audio references; streaming PCM caches by source file and sample rate."""
 from fractions import Fraction
 from pathlib import Path
 import hashlib
@@ -36,13 +36,13 @@ def sample_boundary(frame, offset_seconds=0, offset_frames=0):
     return round((Fraction(str(offset_seconds)) + Fraction(int(frame) + int(offset_frames), FPS)) * RATE)
 
 
-def pcm_cache(path, signature):
+def pcm_cache(path, signature, rate=RATE):
     import av
     from .media_loader import _check_interrupt, aligned_audio
     if source_signature(path) != signature:
         raise ValueError(f'{path.name}: source audio changed. Run the workflow again to reload it.')
     # v6 evaluates the 50 ms boundary without rounding the two timestamps separately.
-    key = hashlib.sha256(json.dumps(['longforge-pcm-f32le-v6', str(path), signature]).encode()).hexdigest()
+    key = hashlib.sha256(json.dumps(['longforge-pcm-f32le-v6' if rate == RATE else 'longforge-pcm-f32le-48k-v6', str(path), signature]).encode()).hexdigest()
     root = Path(folder_paths.get_temp_directory()) / 'h3_longforge_audio'
     final = root / (key + '.pcm')
     # A separate name marks an intentionally empty result. An empty ordinary PCM
@@ -59,7 +59,7 @@ def pcm_cache(path, signature):
             if not container.streams.audio:
                 raise ValueError(f'{path.name}: no audio stream')
             decoded = False
-            for block in aligned_audio(container, RATE):
+            for block in aligned_audio(container, rate):
                 decoded = True
                 out.write(np.asarray(block.T, dtype='<f4', order='C').tobytes())
             if not decoded:
@@ -141,3 +141,72 @@ def cleanup_pcm_cache(max_age_seconds=7 * 24 * 3600):
         except OSError:
             pass
     return removed
+def encode_locked_window(value, audio_vae, start_frame, end_frame, visible_start, bgm=False):
+    """Encode exact 40 Hz H3 audio latents for [start_frame, end_frame) with PCM context."""
+    from .media_loader import resolve_media, parse_items, _check_interrupt
+    from .core.timeline import audio_latent_boundary
+    from .runtime.source_audio import encode as encode_source_audio
+    track = value[TRACK_KEY]
+    item = parse_items(json.dumps([dict(track, kind='audio', audio_timing='bgm' if bgm else 'lock')]))[0]
+    path = resolve_media(item['file'])
+    signature = track.get('signature')
+    if not isinstance(signature, list) or len(signature) != 2:
+        raise ValueError('Locked audio needs a source signature. Reload its media node.')
+    start_step = audio_latent_boundary(int(start_frame))
+    end_step = audio_latent_boundary(int(end_frame))
+    steps = end_step - start_step
+    if steps < 1:
+        raise ValueError('Locked audio requires a positive scene window')
+    origin_offset = sample_boundary(0, item['trim']['start'], item['offset_frames'])
+    base_sample = start_step * 800 + origin_offset
+    sample_count = steps * 800
+    _check_interrupt()
+
+    def read_waveform(left, right):
+        req_start = base_sample + int(left)
+        req_stop = base_sample + int(right)
+        length = req_stop - req_start
+        samples = np.zeros((CHANNELS, length), dtype=np.float32)
+        read_start = max(0, req_start)
+        read_stop = min(available, req_stop)
+        if read_stop > read_start:
+            with cache.open('rb') as handle:
+                handle.seek(read_start * FRAME_BYTES)
+                data = handle.read((read_stop - read_start) * FRAME_BYTES)
+            if len(data) != (read_stop - read_start) * FRAME_BYTES:
+                raise ValueError('Audio cache was removed or changed. Run again to rebuild it.')
+            dst = read_start - req_start
+            samples[:, dst:dst + (read_stop - read_start)] = np.frombuffer(data, dtype='<f4').reshape(-1, CHANNELS).T
+        return torch.from_numpy(samples.T.copy()).unsqueeze(0)
+
+
+    latent = None
+    if not bgm:
+        cache = pcm_cache(path, signature)
+        available = cache.stat().st_size // FRAME_BYTES
+        if item['trim']['end']:
+            available = min(available, round(Fraction(str(item['trim']['end'])) * RATE))
+        # Feed H3 extra context at both edges without shifting the absolute token grid.
+        left = min(start_step, 32)
+        right = min(32, max(0, (available - base_sample - sample_count + 799) // 800))
+        latent = encode_source_audio(audio_vae,
+            lambda a, b: read_waveform(a - left * 800, b - left * 800),
+            sample_count + 800 * (left + right))[..., left:left+steps].contiguous()
+    # Keep only the audible frames, independently of the 40 Hz conditioning clock.
+    # 48 kHz / 24 fps = exactly 2000 samples per frame.
+    cache = pcm_cache(path, signature, 48000)
+    available = cache.stat().st_size // FRAME_BYTES
+    if item['trim']['end']:
+        available = min(available, round(Fraction(str(item['trim']['end'])) * 48000))
+    origin = round(Fraction(str(item['trim']['start'])) * 48000) + item['offset_frames'] * 2000
+    base_sample = origin + visible_start * 2000
+    count = (end_frame - visible_start) * 2000
+    pcm = read_waveform(0, count).transpose(1, 2).contiguous()
+    real = max(0, min(available, base_sample + count) - max(0, base_sample))
+    window = dict(slot='BACKGROUND MIX' if bgm else 'LOCKED AUDIO', source=path.name,
+        trim=dict(item['trim']), offset_frames=item['offset_frames'], signature=signature,
+        sample_rate=48000, start_frame=visible_start, end_frame=end_frame,
+        start_sample=base_sample, end_sample=base_sample+count, padded_samples=count-real,
+        start_seconds=base_sample/48000, end_seconds=(base_sample+count)/48000,
+        locked=not bgm, bgm=bgm)
+    return latent, window, pcm

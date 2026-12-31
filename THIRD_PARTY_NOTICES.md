@@ -160,3 +160,9 @@ Adapter weights are not bundled. They are derived from MiniMax H3
 representations and are distributed by their authors under their own terms;
 the original Semantic Bridge project refers to the MiniMax H3 Community License
 Agreement. Review those terms before using or redistributing an adapter.
+
+## Embedded H3 Video Upsampler 0.7.5
+
+Copyright (c) 2026 Sandpies. MIT. See [license](sandpies_h3/LICENSE), [credits](sandpies_h3/THIRD_PARTY_NOTICES.md) and [source and local changes](sandpies_h3/UPSTREAM.md). This includes the upstream IC task embedding. Standalone node registrations are excluded.
+
+Thanks to the contributor of the LockAudio v5.2/v5.3 patches for the audio improvements.

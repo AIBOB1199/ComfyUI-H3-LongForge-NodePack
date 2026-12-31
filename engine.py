@@ -8,7 +8,7 @@ from functools import wraps
 from . import storage, project, recovery, hq, cache, continuity, replace_scene, saved_hq, seam_continuation
 from . import before as before_scenes
 from .native import NativeRunner
-from .runtime.direct_core import apply_direct_latent_head
+from .runtime.direct_core import apply_direct_latent_head, apply_locked_audio
 from .runtime.memory import cleanup_dynamic_vram
 from .runtime.prefix_guard import restore_protected_prefix
 from .preview import preview_scene
@@ -582,7 +582,7 @@ def _run(job, video, settings, model=None, clip=None, video_vae=None, audio_vae=
         encoding_speed='medium', runner=None, provenance=None, notify=None, status=None,
         graph_snapshot=None, metadata_mode='RECOVERY', hq_settings=None, refiner_model=None,
         api_prompt=None, render_node_id=None, diagnostic_wavs=False, seam_request='{}', refmods=None,
-        api_workflow=None, source_video=None, export_settings=None, interpolation_model=None, _report=None):
+        api_workflow=None, source_video=None, export_settings=None, interpolation_model=None, _report=None, film_plan=None):
     runner = runner or NativeRunner()
     head, name, timings = job['head'], job['name'], []
     if job['action'] == 'RETAKE MOMENT':
@@ -694,8 +694,17 @@ def _run(job, video, settings, model=None, clip=None, video_vae=None, audio_vae=
                     summary += (f" · uses {loop['loop_start'] / 24:.2f}–{loop['loop_frames'] / 24:.2f}s"
                                 f" of {loop['source_frames'] / 24:.2f}s")
                 summary += ' · audio muted' if loop['audio'] == 'MUTE' else ' · cyclic audio'
+        if qa.get('audio_master'):
+            am = qa['audio_master']
+            br = qa['profile'].get('audio_bitrate', '192k')
+            summary += f" · audio {am['mode']} ({am['sample_rate']//1000} kHz, {br})"
+        elif qa.get('audio_mastering'):
+            br = qa['profile'].get('audio_bitrate', '192k')
+            summary += f" · audio {br} · master {qa['audio_mastering']}"
+        elif qa.get('profile', {}).get('audio_bitrate', '192k') != '192k':
+            summary += f" · audio {qa['profile']['audio_bitrate']}"
         if diagnostic_wavs:
-            summary += ' · two lossless diagnostic WAVs saved beside MP4'
+            summary += ' · two diagnostic WAVs before FFmpeg filters and background mix'
         if broad_audio_joins and not qa.get('export_trim'):
             summary += (
                 f" · warning: {broad_audio_joins} generated-audio level reset(s) remain; "
@@ -708,9 +717,18 @@ def _run(job, video, settings, model=None, clip=None, video_vae=None, audio_vae=
                          if item.get('join_to_scene') is not None})
         if scenes:
             summary += ' · seam review: before scene(s) ' + ', '.join(map(str, scenes))
-        return {'project': name, 'head': head, 'preview': str(qa.get('browser_preview') or path), 'timings': [{'export_seconds': time.perf_counter()-started}],
+        exported = {'project': name, 'head': head, 'preview': str(qa.get('browser_preview') or path), 'timings': [{'export_seconds': time.perf_counter()-started}],
                 'kind': 'export', 'export_file': str(path), 'version': VERSION,
                 'summary': summary, 'qa': qa}
+        if film_plan:
+            from .film_upscale import finish
+            try:
+                exported = finish(film_plan, exported, video_vae, audio_vae, phase)
+            except Exception as error:
+                raise RuntimeError(f"H3 film upscale failed. Original saved at {path}. "
+                                   f"Retry with EXPORT FILM. {error}") from error
+            exported['timings'][0]['export_seconds'] = time.perf_counter()-started
+        return exported
     if not job['indices']:
         saved = int((head or {}).get('cursor', 0))
         summary = (f'All {saved} scene(s) are saved; nothing was generated. Add a scene (+) to continue, '
@@ -726,6 +744,21 @@ def _run(job, video, settings, model=None, clip=None, video_vae=None, audio_vae=
             '(06 Sage → optional 13a Refiner LoRA → 13b Refiner VEDA) to Render & Export → refiner_model.'
         )
     video = normalize_settings(video)
+    bundle = (media or {}).get('reference_bundle') or {}
+    locked_track = (media or {}).get('_locked_audio') or bundle.get('locked_audio')
+    bgm_track = (media or {}).get('_bgm_audio') or bundle.get('bgm_audio')
+    if locked_track is not None or bgm_track is not None:
+        if locked_track is not None and bgm_track is not None:
+            raise ValueError('Choose one soundtrack per scene.')
+        if video['pipeline'] != 'REF2VA' or job['action'] in ('BRIDGE', 'REPLACE SELECTED'):
+            raise ValueError('Lock and Background mix require REF2VA and ordinary scene generation. Disable the track for this action.')
+    if locked_track is not None:
+        if video['audio_continuity'] != 'HARD' or (video.get('sound_release') and video.get('geiru_drop')):
+            raise ValueError('Lock track requires HARD audio continuity and Sound Release off.')
+        if callable(getattr(model, 'get_wrappers', None)):
+            from comfy.patcher_extension import WrappersMP
+            if model.get_wrappers(WrappersMP.DIFFUSION_MODEL, 'minimax_h3_hourglass'):
+                raise ValueError('Lock track needs native H3 AV masks. Bypass 09a Hourglass (Ctrl+B).')
     if job['action'] in ('BRIDGE', 'REPLACE SELECTED'):
         video = {key: value for key, value in video.items() if key not in ('geiru_drop', 'sound_release')}
     bridge_plan = None
@@ -789,7 +822,9 @@ def _run(job, video, settings, model=None, clip=None, video_vae=None, audio_vae=
         refmod_plan = refmod_plans[index]
         refmod_audio = any(e['kind']=='audio' for e in refmod_plan['entries'])
         effective_audio_history = int(video['audio_history_frames'])
-        if (previous_ref and video['pipeline'] == 'REF2VA' and video['preserve_audio']
+        if locked_track is not None and effective_audio_history > 0:
+            effective_audio_history = 0
+        elif (previous_ref and video['pipeline'] == 'REF2VA' and video['preserve_audio']
                 and effective_audio_history > 0
                 and (_will_present_audio_reference(media, refs) or refmod_audio)):
             # Native H3 currently cannot safely pack an audio-history keyframe
@@ -877,6 +912,21 @@ def _run(job, video, settings, model=None, clip=None, video_vae=None, audio_vae=
             if frame_handover is not None:
                 target[HANDOVER_KEY] = frame_handover
         del source
+        source_pcm = None
+        if locked_track is not None or bgm_track is not None:
+            from .audio_timeline import encode_locked_window
+            phase('Preparing scene soundtrack', index+1)
+            track_latent, track_window, source_pcm = encode_locked_window(
+                locked_track or bgm_track, audio_vae, window_start, window_start + video['frames'],
+                window_start + context, bgm=bgm_track is not None)
+            if track_latent is not None:
+                target = apply_locked_audio(target, track_latent, window_start)
+                if guide_protected is not None:
+                    guide_protected = apply_locked_audio(guide_protected, track_latent, window_start)
+            audio_windows.append(track_window)
+            if track_window['padded_samples']:
+                warnings.append(f'Scene {index+1}: source audio range padded with silence.')
+            del track_latent
         if replace_plan is not None:
             conditioning, target, guide_protected = replace_scene.apply_pin(conditioning, target, guide_protected, replace_plan)
         if bridge_plan is not None:
@@ -1012,6 +1062,9 @@ def _run(job, video, settings, model=None, clip=None, video_vae=None, audio_vae=
             record['native_cache'] = cache_report
         if snapshot:
             record['recovery'] = snapshot
+        if source_pcm is not None:
+            result['locked_pcm'] = source_pcm
+            result['source_sound'] = 'bgm' if bgm_track is not None else 'lock'
         if audio_windows:
             record['audio_reference_windows'] = audio_windows
         if video_windows:
@@ -1125,7 +1178,12 @@ def _run(job, video, settings, model=None, clip=None, video_vae=None, audio_vae=
         saved = last_cache.get('time_saved_seconds') or 0
         if saved:
             summary += f" · ~{saved:.0f}s potential forward time avoided (estimate)"
-    if any(w['padded_samples'] for w in timings[-1].get('audio_reference_windows', [])):
+    windows = timings[-1].get('audio_reference_windows', [])
+    if any(w.get('locked') for w in windows):
+        summary += ' · Lock track saved'
+    elif any(w.get('bgm') for w in windows):
+        summary += ' · Background mix saved for export'
+    if any(w.get('padded_samples') for w in windows):
         summary += ' · audio reference tail padded with silence'
     if any(w['state'] != 'active' for w in timings[-1].get('video_reference_windows', [])):
         summary += ' · follow-scenes video ended or shortened'
