@@ -599,3 +599,37 @@ def apply_direct_latent_head(
         f"{mask_velocity_status}"
     )
     return out_conditioning, out_latent, frames, info
+def apply_locked_audio(
+    target_latent: dict[str, Any],
+    locked_audio: torch.Tensor,
+    window_start: int,
+) -> dict[str, Any]:
+    """Pin the entire scene audio latent to an encoded source track (mask = 0)."""
+    _require_h3_av_mask_support()
+    ensure_h3_denoise_mask_velocity_compat()
+    target_video, target_audio = _extract_h3_av_streams(target_latent, "target_latent")
+    target_frames = pixel_frames_for_video_steps(target_video.shape[2])
+    if LATENT_TIMELINE_KEY in target_latent:
+        target_time = latent_timeline(target_latent, target_frames)
+    else:
+        target_time = H3Timeline(int(window_start), int(window_start) + target_frames, 0)
+    target_audio, _ = _align_target_audio_to_timeline(target_audio, target_time)
+    _require_audio_copy_compatibility(locked_audio, target_audio)
+    if locked_audio.ndim != 4 or locked_audio.shape[0] != 1 or not torch.isfinite(locked_audio).all():
+        raise ValueError("Invalid encoded Lock track")
+    if locked_audio.shape[-1] != target_audio.shape[-1]:
+        raise ValueError(
+            f"locked_audio has {locked_audio.shape[-1]} steps; expected {target_audio.shape[-1]}"
+        )
+    video_mask, audio_mask = _mask_streams(target_latent, target_video, target_audio)
+    out_audio = locked_audio.to(device=target_audio.device, dtype=target_audio.dtype).clone()
+    already_protected = audio_mask <= 0.0
+    if already_protected.any():
+        out_audio = torch.where(already_protected.expand_as(out_audio), target_audio, out_audio)
+    audio_mask = torch.zeros_like(audio_mask)
+    out_latent = target_latent.copy()
+    out_latent["samples"] = comfy.nested_tensor.NestedTensor((target_video, out_audio))
+    out_latent["noise_mask"] = comfy.nested_tensor.NestedTensor((video_mask, audio_mask))
+    out_latent[LATENT_TIMELINE_KEY] = target_time.as_dict()
+    out_latent.pop(TRANSITION_KEY, None)
+    return out_latent

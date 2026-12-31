@@ -11,9 +11,12 @@ import gc
 import io
 import json
 import os
-import urllib.error
+import http.client
+import ipaddress
+import re
+import socket
+import ssl
 import urllib.parse
-import urllib.request
 from .prompt_writer import parse_context, build_system_prompt, build_instruction, review_draft
 
 _LOCAL_SESSION: ContextVar[dict | None] = ContextVar('_longforge_local_llm_session', default=None)
@@ -231,66 +234,128 @@ def role_instructions(context):
     return '\n'.join(lines)
 
 
-def _is_loopback_host(hostname: str | None) -> bool:
-    if not hostname:
-        return False
-    host = hostname.strip().lower().strip('[]').rstrip('.')
-    if host == 'localhost':
-        return True
-    import ipaddress
-    # The whole host is parsed: ipaddress accepts a real IPv6 zone ("::1%lo") itself,
-    # and "127.0.0.1%2eexample.com" stays a (rejected) name instead of being cut at "%" (r9).
-    try:
-        return ipaddress.ip_address(host).is_loopback      # 127.0.0.0/8 and ::1 only
-    except ValueError:
-        return False                                        # names like 127.example.com
+# A graph selects a server configured by the operator. It never supplies the
+# destination, port or HTTP path to the client, even when there is no API key.
+_LLM_LOCAL = {'localhost': '127.0.0.1', '127.0.0.1': '127.0.0.1', '::1': '::1'}
+_LLM_BACKENDS = {
+    'OLLAMA': ('LONGFORGE_LLM_OLLAMA_URLS', ':11434', '/api/chat'),
+    'SERVER': ('LONGFORGE_LLM_SERVER_URLS', ':8080/v1', '/chat/completions'),
+}
 
-
-def _key_host_allowed(*hosts):
-    """Non-local hosts receive the API key only when the user listed them explicitly."""
-    allowed = {item.strip().lower().rstrip('.') for item in os.environ.get('LONGFORGE_LLM_API_HOSTS', '').split(',')
-               if item.strip()}
-    names = [str(host or '').strip().lower().strip('[]').rstrip('.') for host in hosts]
-    return bool(allowed) and all(name and name in allowed for name in names)
-
-
-def endpoint(value, backend):
-    value = str(value).strip().rstrip('/')
-    parsed = urllib.parse.urlsplit(value)
-    if parsed.scheme not in ('http', 'https') or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
-        raise ValueError('Server URL must be HTTP(S) without embedded credentials, query or fragment')
-    if any(ord(c) < 32 for c in value): raise ValueError('Invalid server URL')
-    # urllib decodes "%2e" in a host name ("127.0.0.1%2eexample.com" connects to
-    # 127.0.0.1.example.com), so every check below would see another host than the
-    # client. Only an IPv6 zone ("[fe80::1%25eth0]") may contain "%" (r9).
-    if '%' in parsed.hostname and ':' not in parsed.hostname:
-        raise ValueError('HTTP(S) server URL host must not be percent-encoded; write the host name as is')
-    if parsed.hostname.strip().lower() in ('169.254.169.254', 'metadata.google.internal'):
-        raise ValueError('Server URL cannot target cloud metadata endpoints')
-    return value + ('/api/chat' if backend == 'OLLAMA' else '/chat/completions')
 
 class ServerReplyError(ValueError):
     """A readable reply from the model server that must reach the user unchanged."""
 
 
-class _SameOriginRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, request, response, code, message, headers, new_url):
-        def origin(url):
-            parsed = urllib.parse.urlsplit(url)
-            return (parsed.scheme.lower(), parsed.hostname,
-                    parsed.port or (443 if parsed.scheme == 'https' else 80))
-        if origin(request.full_url) != origin(new_url):
-            raise ServerReplyError('Model server redirected to another address. Enter its final base URL; '
-                                   'the API key and reference images were not forwarded.')
-        return super().redirect_request(request, response, code, message, headers, new_url)
+def endpoint(value, backend):
+    """Return an operator-owned base URL and its fixed backend route."""
+    if backend not in _LLM_BACKENDS:
+        raise ValueError('Unknown model server backend')
+    variable, suffix, route = _LLM_BACKENDS[backend]
+    configured = os.environ.get(variable)
+    if configured is None:
+        choices = ['http://' + h + suffix for h in ('127.0.0.1', 'localhost', '[::1]')]
+    else:
+        choices = [v.strip().removesuffix('/') for v in configured.split(',') if v.strip()]
+    requested = str(value).strip().removesuffix('/')
+    base = next((v for v in choices if requested == v), None)
+    if not base or base.lower() == 'off':
+        raise ValueError(f'{backend} URL not allowed. Use a configured base URL or ask the ComfyUI '
+                         f'operator to set {variable} and restart. No request was sent.')
+    invalid = f'Invalid base URL in {variable}. Use an exact HTTP(S) base without credentials, query or fragment.'
+    if not re.fullmatch(r'https?://(?:\[[0-9a-fA-F:]+\]|[A-Za-z0-9.-]+)(?::[0-9]{1,5})?(?:/[A-Za-z0-9._~-]+)*', base):
+        raise ValueError(invalid)
+    try:
+        parsed = urllib.parse.urlsplit(base)
+        port = parsed.port
+    except ValueError:
+        raise ValueError(invalid) from None
+    host = parsed.hostname
+    if not host or port == 0 or any(part in ('.', '..') for part in parsed.path.split('/')):
+        raise ValueError(invalid)
+    if host not in _LLM_LOCAL:
+        if parsed.scheme != 'https':
+            raise ValueError('Remote model servers require HTTPS. Use a trusted local tunnel for private servers.')
+        if ':' not in host and ('.' not in host or any(
+                not re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', part) for part in host.split('.'))):
+            raise ValueError(invalid)
+    return parsed, parsed.path + route
+
+
+def _model_addresses(host, port):
+    # Never resolve localhost through DNS. Validate the entire answer set
+    # before opening any socket, including both IP families.
+    if host in _LLM_LOCAL:
+        return [ipaddress.ip_address(_LLM_LOCAL[host])]
+    try:
+        addresses = [ipaddress.ip_address(host)]
+    except ValueError:
+        records = socket.getaddrinfo(host + '.', port, type=socket.SOCK_STREAM)
+        addresses = list(dict.fromkeys(ipaddress.ip_address(row[4][0]) for row in records))
+    for ip in addresses:
+        if (not ip.is_global or ip.is_multicast or ip.is_reserved or ip.is_loopback
+                or ip.is_link_local or ip.is_unspecified or ip.is_private
+                or (ip.version == 6 and (ip.ipv4_mapped or ip.sixtofour or ip.teredo or ip.is_site_local
+                                        or ip.scope_id is not None))):
+            raise ServerReplyError('Remote model server requires public addresses only. '
+                                   'Use a trusted local tunnel for private servers.')
+    if not addresses:
+        raise ServerReplyError('No address found for the configured model server.')
+    return addresses
+
+
+class _ModelConnection(http.client.HTTPConnection):
+    """Direct connection. No proxy environment, redirects or second hostname lookup."""
+    def __init__(self, parsed):
+        self.tls = parsed.scheme == 'https'
+        self.default_port = 443 if self.tls else 80
+        super().__init__(parsed.hostname, parsed.port or self.default_port, timeout=30)
+
+    def connect(self):
+        ips = _model_addresses(self.host, self.port)
+        for index, ip in enumerate(ips[:4]):
+            sock = socket.socket(socket.AF_INET if ip.version == 4 else socket.AF_INET6, socket.SOCK_STREAM)
+            try:
+                sock.settimeout(self.timeout)
+                sock.connect((str(ip), self.port))
+            except OSError:
+                sock.close()
+                if index + 1 == min(len(ips), 4):
+                    raise
+                continue
+            try:
+                # SNI and certificate verification use the original approved host.
+                self.sock = ssl.create_default_context().wrap_socket(sock, server_hostname=self.host) if self.tls else sock
+            except Exception:
+                sock.close()
+                raise
+            return
+
+
+@contextmanager
+def _model_stream(parsed, path, payload, headers, backend):
+    connection = _ModelConnection(parsed)
+    try:
+        connection.request('POST', path, body=json.dumps(payload).encode(), headers=headers)
+        with connection.getresponse() as response:
+            if 300 <= response.status < 400:
+                raise ServerReplyError('Model server redirects are disabled. Configure its final base URL.')
+            if not 200 <= response.status < 300:
+                hint = (' Check the /v1 base path.' if response.status == 404 and backend == 'SERVER' else
+                        ' Check the model name with ollama list.' if response.status == 404 else
+                        ' Check LONGFORGE_LLM_API_KEY and LONGFORGE_LLM_API_HOSTS.' if response.status in (401, 403) else '')
+                raise ServerReplyError(f'Model server answered HTTP {response.status}.{hint}')
+            yield response
+    finally:
+        connection.close()
 
 
 def server_generate(backend, base, model, system, user, images, maximum, temperature, seed):
     from .media_loader import _check_interrupt
-    url = endpoint(base, backend)
-    parsed_url = urllib.parse.urlsplit(url)
+    parsed, path = endpoint(base, backend)
     if not str(model).strip(): raise ValueError('Enter the model name used by your server')
     headers = {'Content-Type': 'application/json'}
+    sent_key = None
     if backend == 'OLLAMA':
         message = {'role': 'user', 'content': user}
         if images: message['images'] = [image_url(i).split(',', 1)[1] for i in images]
@@ -303,23 +368,17 @@ def server_generate(backend, base, model, system, user, images, maximum, tempera
                    'stream': True, 'max_tokens': maximum, 'temperature': temperature, 'seed': seed}
         key = os.environ.get('LONGFORGE_LLM_API_KEY')
         if key:
-            # Check the host exactly as the HTTP client will connect to it (r9).
-            client_host = urllib.parse.urlsplit('//' + urllib.request.Request(url).host).hostname
-            local = _is_loopback_host(parsed_url.hostname) and _is_loopback_host(client_host)
-            if parsed_url.scheme != 'https' and not local:
-                raise ValueError('Refusing to send LONGFORGE_LLM_API_KEY over unencrypted HTTP to a non-local host. Use HTTPS or a local 127.0.0.1/localhost server.')
-            if not local and not _key_host_allowed(parsed_url.hostname, client_host):
-                # Server URL is a workflow widget: a shared workflow must not be able
-                # to direct the user's environment key to a host of its choosing.
-                raise ValueError(f'Refusing to send LONGFORGE_LLM_API_KEY to {parsed_url.hostname}: the host is not listed in '
-                                 'LONGFORGE_LLM_API_HOSTS. Set LONGFORGE_LLM_API_HOSTS=<host>[,<host>…] for the servers '
-                                 'you trust, or unset LONGFORGE_LLM_API_KEY for servers that need no key.')
-            headers['Authorization'] = 'Bearer ' + key
-    request = urllib.request.Request(url, data=json.dumps(payload).encode(), headers=headers)
+            allowed = {h.strip().lower() for h in os.environ.get('LONGFORGE_LLM_API_HOSTS', '').split(',')}
+            if parsed.hostname in allowed:
+                if any(ord(c) < 33 or ord(c) > 126 for c in key):
+                    raise ValueError('LONGFORGE_LLM_API_KEY must be a single printable ASCII token.')
+                headers['Authorization'] = 'Bearer ' + key
+                sent_key = key
+            elif parsed.hostname not in _LLM_LOCAL:
+                raise ValueError('Remote server key requires an explicit host in LONGFORGE_LLM_API_HOSTS.')
     output, output_chars, stream_bytes = [], 0, 0
     try:
-        opener = urllib.request.build_opener(_SameOriginRedirect())
-        with opener.open(request, timeout=30) as response:
+        with _model_stream(parsed, path, payload, headers, backend) as response:
             while True:
                 raw = response.readline(1024 * 1024 + 1)
                 if not raw: break
@@ -338,7 +397,9 @@ def server_generate(backend, base, model, system, user, images, maximum, tempera
                     raise ValueError('Expected a stream object')
                 if isinstance(data, dict) and data.get('error'):
                     detail = data['error'].get('message') if isinstance(data['error'], dict) else data['error']
-                    raise ServerReplyError(f'Model server rejected the draft request: {str(detail)[:300]}')
+                    key_value = sent_key or os.environ.get('LONGFORGE_LLM_API_KEY')
+                    safe = str(detail).replace(key_value, '[redacted]') if key_value else str(detail)
+                    raise ServerReplyError(f'Model server rejected the draft request: {safe[:300]}')
                 if backend == 'OLLAMA':
                     msg = data.get('message')
                     text = msg.get('content', '') if isinstance(msg, dict) else ''
@@ -351,24 +412,20 @@ def server_generate(backend, base, model, system, user, images, maximum, tempera
                     output.append(text)
                     output_chars += len(text)
                 if output_chars > 100000: raise ServerReplyError('Draft server exceeded the response limit')
-    except urllib.error.HTTPError as exc:
-        try:
-            body = exc.read(2000).decode('utf-8', 'replace')
-        except OSError:
-            body = ''
-        hint = (' Check that the base URL ends with /v1 (for example http://127.0.0.1:8080/v1).'
-                if backend == 'SERVER' and exc.code == 404 else
-                ' Check the model name with `ollama list`.' if backend == 'OLLAMA' and exc.code == 404 else '')
-        raise RuntimeError(f'Model server answered HTTP {exc.code} for {url}.{hint} {body[:300]}'.strip()) from exc
-    except (OSError, TimeoutError) as exc:
-        raise RuntimeError(f'Could not reach the model server at {url}: {exc}. Check that it is running, the model '
-                           'name and the context size.') from exc
+    except (OSError, http.client.HTTPException) as exc:
+        raise RuntimeError('Could not reach the configured model server. Check DNS, TLS, port and server status.') from exc
     except ServerReplyError:
         raise
     except (ValueError, TypeError, AttributeError, IndexError) as exc:
-        raise RuntimeError(f'Model server at {url} returned an unreadable stream. Use an OpenAI-compatible '
+        raise RuntimeError('Model server returned an unreadable stream. Use an OpenAI-compatible '
                            '/v1/chat/completions server or OLLAMA.') from exc
     text = ''.join(output)
+    # A configured model server might reflect credentials in successful content.
+    # Redact after joining chunks, so split tokens cannot evade the check.
+    # A separate global SERVER token may contain ordinary words in an
+    # unrelated Ollama or unauthenticated local draft.
+    if sent_key:
+        text = text.replace(sent_key, '[redacted]')
     if not text.strip():
         raise RuntimeError('The model server returned an empty draft. Check the model name, its context size and '
                            'whether it is a chat/instruct model.')

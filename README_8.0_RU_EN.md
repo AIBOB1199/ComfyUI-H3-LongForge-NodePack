@@ -1,8 +1,23 @@
 # LongForge 8.0 — руководство / User guide
 
-Сборка / Build **8.0.7 · 2026-12-23**
+Сборка / Build **8.0.8 · 2026-12-31**
 
 # RU · LongForge 8.0 — начало работы
+
+**8.0.8 · Своя дорожка на несколько сцен**
+
+В **11 · Video & Continuity** выберите **REF2VA**. Добавьте аудиофайл в **Reference Media → Audio use** и выберите один режим.
+
+- **Lock track (1:1)** — укажите **HARD**, выключите **Sound Release** и оставьте **09a Hourglass** в Bypass. H3 получает фиксированный звук. **AUTO** берёт для экспорта сохранённые фрагменты исходника. Синхронность губ зависит от модели.
+- **Background mix (1:1)** — H3 создаёт собственный звук. При экспорте музыка приглушается под громкими звуками и речью. Музыка звучит только в сценах, где она сохранена. Часть сигнала остаётся без приглушения. В превью сцены фон не подмешивается.
+
+Запустите **GENERATE NEXT**, затем **EXPORT FILM → Audio master = AUTO**. Для обычного звукового референса оставьте **Reference clip** или **Follow scenes**.
+
+Разрешён один активный Lock или Background mix на сцену. Отсчёт идёт от Scene 1 до экспортного Trim. Before сохраняет свой звук. Start, End (0 до конца) и смещение в кадрах задают участок. За концом файла добавляется тишина. Для этих режимов не нужна метка `<Audio 1>`. Переключатель Reference audio управляет обычными референсами. Для Lock дополнительная аудиоистория отключается автоматически. Перед Bridge или Replace отключите эту дорожку.
+
+Сцены хранят слышимую часть трека как стерео PCM 48 кГц, около 23 МБ на минуту каждого дубля плюс кеш. После генерации для повторного экспорта файл не нужен. Изменения настроек касаются новых дублей. Чтобы изменить уже сохранённый фрагмент, пересоздайте соответствующую сцену. Сохраните резервную копию проекта перед обновлением. Старые сборки могут не открыть новые дубли с дорожкой.
+
+**Export Settings**. AUTO применяет сохранённый режим каждой сцены. VAE использует звук декодера без подстановки исходника. ORIGINAL TRACK требует сохранённый Lock и отключает фон. MIX (BGM + VAE) требует сохранённый Background mix. Сцены с Lock сохраняют свой звук и в смешанном фильме. При наличии Lock автоматическая починка звука и мастеринг отключаются. Trim, Loop, затухание краёв и кодек могут изменить результат. Выберите 192k, 320k или FLAC в MKV. CLEAR и DYNAMIC обрабатывают звук при экспорте. Диагностические WAV записываются до фильтров FFmpeg и фонового микса.
 
 **8.0.7 · Звук референсов и длинные очереди.** В звуке Reference и Follow из видео с телефона, записи экрана или браузера больше не появляются щелчки: дрожание меток времени на несколько миллисекунд больше не режет звук. Начальный сдвиг и последующие паузы считаются вместе: как только расхождение с видео превышает 50 мс, звук возвращается на своё место. Во время рендера редактор реже читает очередь ComfyUI, это заметно, когда ждут несколько больших workflow. **Continue here** и **Geiru Drop** теперь исправляют номер сцены и в фильмах, где Bridge или Replace сделан до 8.0.6. Если сцену уже укоротили в старой версии, повторите **PREVIEW SELECTED** или **EXPORT FILM**: новый MP4 откроет нужную сцену. Если в прошлых результатах слышны щелчки, сгенерируйте эти сцены заново; сохранённые дубли не меняются.
 
@@ -164,6 +179,38 @@ Bridge создаёт новую версию активного фильма. �
 
 **7.8 · Черновик Before:** выберите Before-карточку, напишите идею и нажмите **Generate draft**. Контекст берётся из следующей сцены. При включённом Vision и подключённом H3 VAE используются её первые оставленные кадры.
 
+# RU · 13 · Апскейл фильма
+
+**Апскейл готового фильма**. В **13 · HQ Finish** встроен [H3 Video Upsampler 0.7.5 от sandpies](https://github.com/sandpies/ComfyUI-H3-Video-Upsampler). Отдельная установка ноды не нужна. Скачайте веса по таблице в руководстве. Оставьте **Scene HQ mode → OFF**, выберите **After export · H3 → regen2k**. Для исходника около 1 МП начните с **2 MP**, **3D**, **Small faces → off**. Запустите **EXPORT FILM → Run** или включите **Export when done**. LongForge сохранит оригинал и копию `.upscaled` с той же звуковой дорожкой. По умолчанию обработка выключена. Включайте интерполяцию только на одном этапе (RIFE/FILM или RTX Frame Generation при экспорте, либо Film RTX). Перед сохранением второй копии LongForge проверяет аудиопакеты и их тайминг.
+
+**Если NVENC недоступен.** В режиме **After export · H3** LongForge открывает видеокодировщик до получения первого кадра. Если открыть сессию NVENC не удаётся, LongForge переключает кодирование на CPU. Для Auto и H.264 используется `libx264`, для HEVC — `libx265`, для AV1 — `libsvtav1`. Сам апскейл продолжает работать на CUDA. Программное кодирование может занять больше времени и требует соответствующего кодировщика в PyAV. При ошибке после начала кодирования автоматического повтора нет. Исходный экспорт сохраняется.
+
+**Установка**. Скачайте [веса из инструкции автора](https://github.com/sandpies/ComfyUI-H3-Video-Upsampler#files-to-download). Встроена версия 0.7.5. Потребуются обе VAE основного графа, один метод и один апскейлер из таблицы. Перезапустите ComfyUI, обновите страницу Ctrl+F5 и откройте новый основной workflow.
+
+| Mode | ComfyUI folder | File |
+| --- | --- | --- |
+| regen2k | models/diffusion_models | `minimax_h3_fl2va_pruned_int8_convrot.safetensors` |
+| regen2k | models/loras | `open_h3_regenerate_2k_r256pp_bf16.safetensors` |
+| ic | models/diffusion_models | `minimax_h3_ref2va_int8_convrot.safetensors` |
+| ic | models/loras | `minimax_h3_open_regenerate_2k_ic_lora_avg_rank_21_bf16.safetensors` |
+| ic | models/loras | `minimax_h3_hyperflow_8step_v1.0.safetensors` |
+| 3D | models/latent_upscale_models | `minimax_h3_latent_upscaler_3d_conv_v1_bf16.safetensors` |
+| 2D | models/latent_upscale_models | `minimax_h3_latent_upscaler_2d_conv_v1_bf16.safetensors` |
+
+**Film settings** меняет видимые поля. Выбранные настройки во всех разделах продолжают действовать.
+
+- **Picture** — 3D или 2D, размер, перерисовка, лица и seed. Для сравнения меняйте один параметр за раз.
+- **Processing** — размер блоков в токенах (0 автоматически), сэмплер Regen2K, внимание, разбиение по времени и пространству, соединение частей и кеш VAE во временной папке ComfyUI. Начните с автоматического бюджета и включённых разбиений. Кеш полезен для повторного экспорта тех же кадров. Отключите его при сравнении разных VAE.
+- **Output** — качество и кодек второй копии. По умолчанию частота исходная. Можно пересчитать до 24 кадров/с и применить интерполяцию RTX ×2/×3/×4 с CUDA и nvvfx. Интерполяцию включайте только на одном этапе: RIFE/FILM или RTX Frame Generation при экспорте, либо Film RTX; двойная обработка отклоняется до экспорта. Для самого простого теста оставьте source и off.
+- **Models** — AUTO либо точные имена зарегистрированных .safetensors с подпапкой. Выберите файлы, соответствующие методу и размерности сети. В regen2k можно кратко описать фильм для перерисовки. В ic включите **IC · read each chunk**, чтобы энкодер видел кадры каждого фрагмента. Обе функции загружают подключённый текстовый энкодер. Иначе ic берёт встроенный тензор задания.
+- Версия модуля закреплена в LongForge. Обновление самостоятельной ноды sandpies не меняет этот модуль. Отдельные ноды для загрузки из произвольного пути, работы с кадрами и сохранения в других графах остаются в оригинальном пакете.
+
+- **regen2k** подходит для первого запуска. **ic** использует исходные кадры во время перерисовки и отдельную чистую REF2VA. Сохраните имена файлов. HyperFlow кладите прямо в `models/loras/`. Остальные модели допускают однозначное совпадение в подпапке. Старая 3D-модель `minimax_h3_latent_upscaler_3d_bf16.safetensors` также поддерживается.
+- **Film target** должен быть выше фактического разрешения экспорта с учётом HQ и RTX. Округление по сетке может потребовать поднять цель. **2D sharpness** доступна только для 2D. **Film denoise = 0** отключает перерисовку и обработку лиц. При этом нужен выбранный DiT. При перерисовке начните с 2 шагов, для полного рецепта выберите 3. В ic ненулевой denoise включает штатную схему ic. Redraw start в ic относится только к лицам.
+- **Small faces**. Для дальних лиц попробуйте auto в regen2k. В ic используйте on и добавьте LoRA Regen2K прямо в `models/loras/`. Установите OpenCV с FaceDetectorYN и заранее положите [YuNet](https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx) в `models/facedetection/` с исходным именем. Если файла нет или контрольная сумма не совпала, выберите off. Перерисовка может изменить лица и движения губ.
+- **Файлы**. Используйте SDR 8 бит. По умолчанию частота сохраняется. Для MP4 создаётся MP4, для MKV и WEBM — MKV. Звук готового фильма переносится без перекодирования. Для MKV, HEVC и AV1 в браузере остаётся превью исходного фильма. Выход File указывает на увеличенную копию. В Report есть оба пути. Папка — `output/longforge_native/<project>/exports/`.
+- **Безопасный повтор**. Проверьте место для оригинала, промежуточного MP4 и копии. При ошибке после экспорта оригинал остаётся. Исправьте причину и выполните EXPORT FILM снова, это создаст новый экспорт. Для обычного экспорта отключите After export. HQ SELECTED и HQ SAVED FILM по-прежнему используют Scene HQ mode. Включение обоих режимов увеличивает сцены и затем фильм ещё раз. Для длинного фильма сначала проверьте короткий фрагмент. Модуль может выгружать модели ComfyUI и хранить звук в RAM.
+
 # RU · HQ готовых сцен
 
 **13 · HQ Finish:** выберите Mode, затем **Output size → Megapixels / Scale / Exact size**. Показываются только нужные поля. Дополнительные параметры — в **Advanced HQ settings**.
@@ -242,7 +289,15 @@ RefMod — сохранённые VAE-латенты, не LoRA и не обуч
 
 В **16** выберите **NATIVE / LOCAL / TRANSFORMERS / GGUF / OLLAMA / SERVER**. Для NATIVE нужна генеративная модель, совместимая с ComfyUI TextGenerate (например **Gemma 4**) в 16a; включите загрузчик **Ctrl+B**. H3 conditioning-энкодер не генерирует текст. Пример модели: [Gemma 4](https://huggingface.co/Comfy-Org/gemma-4/tree/main/text_encoders), скачивается отдельно.
 
-Локальные модели: папка TRANSFORMERS с `config.json` и GGUF-файлы с vision-проекцией размещаются в `ComfyUI/models/llm/`. TRANSFORMERS использует локальную модель; GGUF требует совместимый llama-cpp-python и vision-проекцию для изображений. OLLAMA: локальный сервер, обычно `http://127.0.0.1:11434`. SERVER: OpenAI-совместимый адрес, обычно `/v1`; ключ задаётся через `LONGFORGE_LLM_API_KEY`, в workflow не сохраняется. Ключ отправляется только на loopback или на хосты из `LONGFORGE_LLM_API_HOSTS` (через запятую), например `api.openai.com`.
+Локальные модели: папка TRANSFORMERS с `config.json` и GGUF-файлы с vision-проекцией размещаются в `ComfyUI/models/llm/`. TRANSFORMERS использует локальную модель; GGUF требует совместимый llama-cpp-python и vision-проекцию для изображений.
+
+**Prompt Assistant и Film Planner.** Сетевые режимы работают только с разрешёнными базовыми адресами. Без настройки OLLAMA использует `http://127.0.0.1:11434`, SERVER — `http://127.0.0.1:8080/v1`. Вместо 127.0.0.1 допустимы localhost (IPv4) и [::1]. При работе на удалённом ComfyUI это адрес самой машины с ComfyUI. NATIVE, LOCAL, TRANSFORMERS и GGUF не требуют сетевых настроек.
+
+Для другого сервера до запуска ComfyUI задайте переменную окружения `LONGFORGE_LLM_OLLAMA_URLS` или `LONGFORGE_LLM_SERVER_URLS` для соответствующего режима. Перечислите через запятую полные базовые URL без логина, пароля, параметров и фрагментов. Список заменяет стандартные адреса этого режима. Значение `off` отключает режим. Перезапустите ComfyUI и в **16 → Server URL** укажите адрес из списка. Схема, имя, порт и путь должны совпасть. Суффикс метода не добавляйте. Пример для другого локального порта — `LONGFORGE_LLM_SERVER_URLS=http://127.0.0.1:1234/v1`.
+
+Для удалённой модели нужен HTTPS с публичным адресом. Для частной сети используйте доверенный локальный туннель. Прокси из окружения и перенаправления не используются. Разрешайте только доверенные сервисы. Они получают текст и, при включённом Vision, выбранные кадры. Любой пользователь с правом запуска такого workflow сможет выбрать разрешённую модель на этом сервере.
+
+Ключ нужен только для SERVER, если его требует сервис. Задайте `LONGFORGE_LLM_API_KEY` в окружении ComfyUI и явно перечислите доверенные имена без порта в `LONGFORGE_LLM_API_HOSTS`, даже для локального ключа. Пример для внешнего сервиса — `LONGFORGE_LLM_SERVER_URLS=https://api.openai.com/v1` и `LONGFORGE_LLM_API_HOSTS=api.openai.com`. Без разрешения на ключ локальный запрос идёт без него, а удалённый при заданном ключе отклоняется. OLLAMA этот ключ не получает. Никогда не вставляйте секреты в workflow.
 
 Vision показывает выбранные фото и хвост прошлой сцены через Video VAE в пределах лимита. Continuity frames = 0 выключает его. Ассистент **не слушает аудио**; отчёт указывает просмотренные источники. Планы: 0 — по описанию, 1–8 — заданное число; идеи по одной на строку.
 
@@ -320,7 +375,7 @@ BLOCK требует **CFG 1**, не меньше **4 шагов**, **Euler / RE
 
 С Dynamic VRAM выполняется очистка временных буферов aimdo между подготовкой промпта, генерацией, HQ и экспортом, без полной выгрузки моделей. Это не обещание ускорения. Для первого замера на 8 ГБ начните с короткой сцены 736×416 без HQ, cache, VEDA и превью; затем включайте функции по одной. Готовый workflow настроен на 768×1344, NEW SECONDS = 10, PROTECTED и EVERY SCENE: это существенно тяжелее такого теста.
 
-**09a · [H3 Hourglass](https://github.com/alisson-anjos/ComfyUI-H3-Hourglass)** — внешняя нода Alisson Anjos для ускорения генерации видео на H3. В шаблоне она выключена (Bypass). Устанавливается и обновляется отдельно. Если ComfyUI сообщает о недостающей ноде, установите её по ссылке или используйте исходный workflow 8.0.7 из [релиза](https://github.com/AIBOB1199/ComfyUI-H3-LongForge-NodePack/releases/tag/v8.0.7).
+**09a · [H3 Hourglass](https://github.com/alisson-anjos/ComfyUI-H3-Hourglass)** — внешняя нода Alisson Anjos для ускорения генерации видео на H3. В шаблоне она выключена (Bypass). Устанавливается и обновляется отдельно. Если ComfyUI сообщает о недостающей ноде, установите её по ссылке или удалите 09a и соедините входящий и выходящий MODEL напрямую.
 
 **Первая проба.** Скопируйте папку ComfyUI-H3-Hourglass в `ComfyUI/custom_nodes/`, перезапустите ComfyUI и обновите страницу. Для сравнения отключите **08a VEDA**, оставьте **09 Native Cache** в Bypass и включите **09a** через **Ctrl+B**. Обе стороны кадра должны делиться на 64. Подходит **768×1344**. При **From reference** проверьте фактический размер. В новом проекте выберите **GENERATE NEXT → ONE SCENE → Run** для первой сцены. Сравните время, лица, движение и звук при одинаковых параметрах и seed.
 
@@ -420,6 +475,21 @@ RefMod-инструменты адаптированы из [ComfyUI-MiniMaxH3Mo
 ---
 
 # EN · LongForge 8.0 — quick start
+
+**8.0.8 · One soundtrack across scenes**
+
+Choose **REF2VA** in **11 · Video & Continuity**. Add an audio file to **Reference Media** and select an **Audio use** mode.
+
+- **Lock track (1:1)** — select **HARD**, turn off **Sound Release** and leave **09a Hourglass** bypassed. H3 receives fixed audio. **AUTO** exports saved source segments. Lip sync depends on the model.
+- **Background mix (1:1)** — H3 generates its own audio. Music ducks under loud sounds and speech during export. Only scenes with a saved music segment get a background layer. A fixed portion bypasses ducking. Scene previews omit this layer.
+
+Run **GENERATE NEXT**, then **EXPORT FILM** with **Audio master = AUTO**. For ordinary audio references keep **Reference clip** or **Follow scenes**.
+
+Enable one Lock or Background mix file per scene. Timing starts at Scene 1 before export trims. Before keeps its own audio. Set Start, End (0 through EOF) and the extra offset in frames. A short source is padded with silence. No `<Audio 1>` marker is needed. Reference audio controls ordinary references. Lock disables extra audio history. Disable the track before Bridge or Replace.
+
+Takes store their audible source range as 48 kHz stereo PCM, about 23 MB per minute per take plus cache. Re-export works without the input file. Changes apply to new takes. Regenerate a saved scene to change its source. Back up your project before upgrading. Older builds may reject new takes containing source audio.
+
+**Export Settings**. AUTO follows saved scene modes. VAE uses decoded audio without source substitution. ORIGINAL TRACK requires saved Lock audio and omits background music. MIX (BGM + VAE) requires a saved Background mix. Locked scenes keep their track in mixed films. Lock disables automatic audio repair and mastering on source exports. Trim, Loop, edge fades and encoding can change the output. Choose 192k, 320k or FLAC in MKV. CLEAR and DYNAMIC process audio at export. Diagnostic WAVs precede FFmpeg filters and background mixing.
 
 **8.0.7 · Reference audio and long queues.** Reference and Follow audio from phones, screen recorders and browsers no longer gets clicks: packet timestamps that jitter by a few milliseconds no longer cut the sound. The start offset and later gaps count together, and the sound follows the video clock again once the total exceeds 50 ms. During a render the editor reads the ComfyUI queue less often, which matters with several large workflows waiting. **Continue here** and **Geiru Drop** now also correct the scene number in films with a Bridge or Replace made before 8.0.6. If a scene was already shortened in an older version, run **PREVIEW SELECTED** or **EXPORT FILM** again: the new MP4 opens the right scene. If clicks were heard in earlier results, generate those scenes again; saved takes are not changed.
 
@@ -581,6 +651,38 @@ In **11**, select video continuation and audio rules. Start with **MANUAL, overl
 
 **7.8 · Before draft:** select a Before card, enter a brief, and click **Generate draft**. The assistant uses the following scene as context. Vision with the H3 VAE can inspect its first kept frames.
 
+# EN · 13 · Film upscale
+
+**Upscale the finished film**. **13 · HQ Finish** includes [H3 Video Upsampler 0.7.5 by sandpies](https://github.com/sandpies/ComfyUI-H3-Video-Upsampler). No external upsampler node is required. Get the weights listed in the guide. Leave **Scene HQ mode → OFF** and select **After export · H3 → regen2k**. For a 1 MP source try **2 MP**, **3D**, **Small faces → off**. Use **EXPORT FILM → Run** or **Export when done**. LongForge saves the original and an `.upscaled` copy with the same audio. This pass is off by default. Enable frame interpolation in only one stage (export RIFE/FILM or RTX Frame Generation, or Film RTX). LongForge checks each audio packet and its timing before publishing the second file.
+
+**If NVENC is unavailable.** In **After export · H3**, LongForge opens the video encoder before requesting the first frame. If the NVENC session fails to open, video encoding switches to the CPU. Auto and H.264 use `libx264`, HEVC uses `libx265`, and AV1 uses `libsvtav1`. Upscaling stays on CUDA. Software encoding may take longer and requires the corresponding encoder in PyAV. Failures after encoding starts do not trigger a retry. The original export is preserved.
+
+**Setup**. Download the [weights from the author](https://github.com/sandpies/ComfyUI-H3-Video-Upsampler#files-to-download). Bundled backend 0.7.5. Use both VAEs from the main workflow, one method and one latent upscaler from the table. Restart ComfyUI, refresh with Ctrl+F5, then open the updated main workflow.
+
+| Mode | ComfyUI folder | File |
+| --- | --- | --- |
+| regen2k | models/diffusion_models | `minimax_h3_fl2va_pruned_int8_convrot.safetensors` |
+| regen2k | models/loras | `open_h3_regenerate_2k_r256pp_bf16.safetensors` |
+| ic | models/diffusion_models | `minimax_h3_ref2va_int8_convrot.safetensors` |
+| ic | models/loras | `minimax_h3_open_regenerate_2k_ic_lora_avg_rank_21_bf16.safetensors` |
+| ic | models/loras | `minimax_h3_hyperflow_8step_v1.0.safetensors` |
+| 3D | models/latent_upscale_models | `minimax_h3_latent_upscaler_3d_conv_v1_bf16.safetensors` |
+| 2D | models/latent_upscale_models | `minimax_h3_latent_upscaler_2d_conv_v1_bf16.safetensors` |
+
+**Film settings** changes which controls are visible. The values on all pages still apply.
+
+- **Picture** selects 3D or 2D, size, redraw, faces and seed. Change one setting at a time when comparing clips.
+- **Processing** controls the token budget (0 for automatic), Regen2K sampler, attention, temporal chunks, spatial tiles, joins and the VAE cache in ComfyUI's temporary folder. Start with automatic sizing and both splits enabled. Use the cache to export identical frames again. Disable it when comparing VAEs.
+- **Output** controls quality and codec for the second file. Source FPS is the default. Optional conversion to 24 fps and RTX ×2/×3/×4 frame generation are available. RTX needs CUDA and nvvfx. Enable interpolation at one stage only. Start with source and off.
+- **Models** accepts AUTO or exact registered .safetensors names including any subfolder. Match the method and selected network. Regen2K accepts a short description. In ic, enable **IC · read each chunk** to show the encoder each segment. Both options use the connected H3 text encoder. Otherwise ic uses the bundled task tensor.
+- This backend is pinned in LongForge. Updating the standalone sandpies node has no effect on it. Use the original pack for separate path, frame and save nodes in other graphs.
+
+- Start with **regen2k**. **ic** uses source frames during redraw and needs a clean REF2VA. Keep the specified filenames. Place HyperFlow directly under `models/loras/`. Other weights may be in a subfolder if unambiguous. The old `minimax_h3_latent_upscaler_3d_bf16.safetensors` name also works.
+- **Film target** must exceed the exported resolution after scene HQ and RTX scaling. Grid rounding can require a larger target. Only 2D uses sharpness. **Film denoise = 0** skips redraw and faces but still needs the selected DiT. Start with 2 steps or choose 3 for the full recipe. In ic, positive denoise enables its own sampling schedule. Redraw start only affects face close-ups in ic.
+- **Small faces**. Try auto for distant faces in regen2k. For ic, use on and place the Regen2K LoRA directly under `models/loras/`. Install OpenCV with FaceDetectorYN and put [YuNet](https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx) in `models/facedetection/` under its original name. Select off if unavailable. Redraw can alter identities or lip motion.
+- **Output**. Choose 8-bit SDR. Frame rate is preserved by default. MP4 produces MP4. MKV and WEBM produce MKV. The exported audio is copied without re-encoding. For MKV, HEVC and AV1, the browser preview shows the original. File points to the enlarged film. Report includes both paths under `output/longforge_native/<project>/exports/`.
+- **Retry**. Allow space for the original, intermediate MP4 and enlarged copy. An upscale failure leaves the original export in place. Fix the issue and use EXPORT FILM to make a fresh export. Turn After export off to skip this step. HQ SELECTED and HQ SAVED FILM still use Scene HQ mode. Enabling both applies both passes. Test a short clip first. The module can unload ComfyUI models and hold the audio in RAM.
+
 # EN · HQ for saved scenes
 
 **13 · HQ Finish:** choose Mode, then **Output size → Megapixels / Scale / Exact size**. Only relevant fields are shown; other controls are under **Advanced HQ settings**.
@@ -659,7 +761,15 @@ In **Reference Media**, use the **⠿** handle to reorder photos, videos or audi
 
 In **16**, choose **NATIVE / LOCAL / TRANSFORMERS / GGUF / OLLAMA / SERVER**. NATIVE needs a generation-capable model supported by ComfyUI TextGenerate (for example **Gemma 4**) in 16a; enable its loader with **Ctrl+B**. The H3 conditioning encoder cannot generate text. Example: [Gemma 4](https://huggingface.co/Comfy-Org/gemma-4/tree/main/text_encoders), downloaded separately.
 
-Local models: place the TRANSFORMERS model folder with `config.json`, or GGUF files and their vision projection, in `ComfyUI/models/llm/`. TRANSFORMERS uses a local model. GGUF requires compatible llama-cpp-python and a vision projection for images. OLLAMA uses a local server, usually `http://127.0.0.1:11434`. SERVER uses an OpenAI-compatible endpoint, usually `/v1`; set its key in `LONGFORGE_LLM_API_KEY`, never in the workflow. The key is sent only to loopback or to hosts listed in `LONGFORGE_LLM_API_HOSTS` (comma-separated), e.g. `api.openai.com`.
+Local models: place the TRANSFORMERS model folder with `config.json`, or GGUF files and their vision projection, in `ComfyUI/models/llm/`. TRANSFORMERS uses a local model. GGUF requires compatible llama-cpp-python and a vision projection for images.
+
+**Prompt Assistant and Film Planner.** Network modes use approved base URLs only. OLLAMA defaults to `http://127.0.0.1:11434` and SERVER to `http://127.0.0.1:8080/v1`. The defaults also accept localhost (IPv4) and [::1]. Local refers to the machine running ComfyUI. NATIVE, LOCAL, TRANSFORMERS and GGUF require no network settings.
+
+For a different endpoint set the ComfyUI process environment variable `LONGFORGE_LLM_OLLAMA_URLS` or `LONGFORGE_LLM_SERVER_URLS` for that mode. Use comma-separated exact base URLs without credentials, query strings or fragments. Each list replaces its mode’s defaults. Set it to `off` to disable that mode. Restart ComfyUI and enter a listed address in **16 → Server URL**. Match the scheme, host, port and base path. Omit the API method suffix. An example for another local port is `LONGFORGE_LLM_SERVER_URLS=http://127.0.0.1:1234/v1`.
+
+Remote models require public HTTPS. For a private network use a trusted local tunnel. Environment proxies and redirects are disabled. Only approve trusted services. They receive prompts and any images selected for Vision. Anyone who can execute this workflow can select an approved server and request a model there.
+
+Only SERVER uses an optional key. Set `LONGFORGE_LLM_API_KEY` in ComfyUI’s environment and explicitly list trusted hostnames without ports in `LONGFORGE_LLM_API_HOSTS`, including local key recipients. For example, use `LONGFORGE_LLM_SERVER_URLS=https://api.openai.com/v1` and `LONGFORGE_LLM_API_HOSTS=api.openai.com`. If a key is set but the host is not trusted for keys, local calls omit it and remote calls are refused. OLLAMA never receives this key. Keep secrets out of workflows.
 
 Vision supplies selected images and the previous scene tail through Video VAE within the image budget. Continuity frames = 0 disables the tail. The assistant **does not listen to audio**; its report lists inspected sources. Shots: 0 follows the brief, 1–8 requests that count; enter one idea per line.
 
@@ -737,7 +847,7 @@ BLOCK requires **CFG 1**, at least **4 steps**, **Euler / RES multistep / RES mu
 
 With Dynamic VRAM, aimdo temporary buffers are cleared between prompt preparation, generation, HQ and export without fully unloading models. This is not a speed guarantee. For a first 8 GB benchmark start with a short 736×416 scene, HQ/cache/VEDA/previews off, then enable features one at a time. The supplied workflow uses 768×1344, NEW SECONDS = 10, PROTECTED and EVERY SCENE, requiring substantially more resources.
 
-**09a · [H3 Hourglass](https://github.com/alisson-anjos/ComfyUI-H3-Hourglass)** is an optional H3 sampling accelerator by Alisson Anjos. It is bypassed by default. Install and update it separately. If ComfyUI reports a missing node, install it from the link or use the original workflow from the [8.0.7 release](https://github.com/AIBOB1199/ComfyUI-H3-LongForge-NodePack/releases/tag/v8.0.7).
+**09a · [H3 Hourglass](https://github.com/alisson-anjos/ComfyUI-H3-Hourglass)** is an optional H3 sampling accelerator by Alisson Anjos. It is bypassed by default. Install and update it separately. If ComfyUI reports a missing node, install it from the link or remove 09a and reconnect its MODEL input to the downstream MODEL socket.
 
 **First test.** Copy the ComfyUI-H3-Hourglass folder into `ComfyUI/custom_nodes/`, restart ComfyUI and refresh the page. For comparison, bypass **08a VEDA**, keep **09 Native Cache** bypassed and enable **09a** with **Ctrl+B**. Both dimensions must be multiples of 64. **768×1344** works. Check the actual size when using **From reference**. In a new project, use **GENERATE NEXT → ONE SCENE → Run** for the first scene. Compare time, faces, motion and sound with the same settings and seed.
 

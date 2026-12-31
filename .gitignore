@@ -10,5 +10,6 @@ output/
 input/
 models/
 *.safetensors
+!sandpies_h3/upsample_ic_task.safetensors
 *.ckpt
 *.gguf

@@ -55,10 +55,12 @@ export function setupHQOptions(node){
     setupHQControls(node, {show, bind, translate:uiText});
 }
 export function setupExportOptions(node){
-    bind(node,['container','codec'],()=>{
-        const container=widget(node,'container'),codec=widget(node,'codec');
+    bind(node,['container','codec','audio_bitrate'],()=>{
+        const container=widget(node,'container'),codec=widget(node,'codec'),bitrate=widget(node,'audio_bitrate');
         if(container?.value==='WEBM'&&!['VP9','AV1'].includes(codec?.value))codec.value='VP9';
         if(codec?.value==='H264'&&widget(node,'bit_depth')?.value==='10')widget(node,'bit_depth').value='8';
+        if(bitrate) bitrate.options.values = container?.value==='MKV' ? ['192k','320k','FLAC'] : ['192k','320k'];
+        if(bitrate?.value==='FLAC'&&container?.value!=='MKV')bitrate.value='320k';
         node.graph?.setDirtyCanvas(true,true);
     });
     function refreshLoop(){

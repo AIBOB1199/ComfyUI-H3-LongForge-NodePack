@@ -1,6 +1,7 @@
 """Optional per-take recovery snapshots. Model/media bytes are never embedded."""
 from __future__ import annotations
 import copy
+from .film_upscale import DEFAULTS as FILM_DEFAULTS
 import json
 import re
 from pathlib import Path
@@ -16,7 +17,7 @@ FIELDS = {
                           'temporal_chunking', 'refine_steps', 'refine_denoise', 'refine_sampler',
                           'refine_scheduler', 'refine_cfg', 'refine_memory', 'tile_size',
                           'refine_chunk_tokens', 'memory_budget_mb', 'reencode_endpoints',
-                          'target_megapixels', 'refine_audio'],
+                          'target_megapixels', 'refine_audio', *FILM_DEFAULTS],
 }
 
 
@@ -90,6 +91,9 @@ def scene_snapshot(graph, job, index, video, sampling, actual_seed, hq=None, pro
             saved = (saved_video_settings(node.get('widgets_values') or [], node.get('widgets_values_named'))
                      if kind == 'LongForgeVideoSettings' else dict(zip(fields, node.get('widgets_values') or [])))
             saved.update(node.get('widgets_values_named') or {})
+            if kind == 'LongForgeHQFinish':
+                for key, default in FILM_DEFAULTS.items():
+                    saved.setdefault(key, default)
             saved.update(values[kind])
             node['widgets_values_named'] = {k: saved.get(k) for k in fields}
             node['widgets_values'] = [saved.get(k) for k in fields]

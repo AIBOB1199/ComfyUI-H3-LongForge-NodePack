@@ -20,6 +20,10 @@ def prepare_media(values, validate_audio=True):
     bundle = output.pop('reference_bundle', None)
     if bundle is not None and not isinstance(bundle, dict):
         raise ValueError('reference_bundle must be an H3_REFS bundle from a compatible media loader')
+    if bundle and bundle.get('locked_audio') is not None:
+        output['_locked_audio'] = bundle['locked_audio']
+    if bundle and bundle.get('bgm_audio') is not None:
+        output['_bgm_audio'] = bundle['bgm_audio']
     for source, group, prefix, limit in BUNDLE_GROUPS:
         items = (bundle or {}).get(source) or []
         if not isinstance(items, (list, tuple)) or len(items) > limit:
@@ -114,6 +118,8 @@ def compile_references(prompt, media, emit_markers=True):
     prompt = re.sub(r'<(Picture|Video|Audio)\s+(\d+)>', lambda m: remap.get(f'<{m[1]} {m[2]}>', m[0]), prompt)
     text = re.sub(r'\{([\w-]+)\}', replace, prompt)
     if not media.get('use_reference_audio', True):
+        text = re.sub(r'<Audio\s+\d+>', '', text)
+    if (media.get('_locked_audio') is not None or media.get('_bgm_audio') is not None) and not refs['ref_audios'] and not refs['ref_video_audios']:
         text = re.sub(r'<Audio\s+\d+>', '', text)
     if not emit_markers:
         text = re.sub(r'<(Picture|Video|Audio)\s+\d+>', '', text)

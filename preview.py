@@ -194,10 +194,15 @@ def preview_scene(latent, video_vae, audio_vae, ref, overlap, crf=20, meta=None,
     if capture_base_frame is not None and delivery is None:
         import torch
         capture_base_frame(images[-1:, ..., :3].to(dtype=torch.float32).clamp(0, 1).contiguous().clone())
-    decoded = decode_continuous_audio(audio_vae, audio, timeline.frames - tail,
-        start_frame=timeline.start_frame, trim_start_frames=int(overlap), fade_edges=True)
-    sr = int(decoded['sample_rate'])
-    wave = decoded['waveform']
+    if meta.get('source_sound') == 'lock':
+        from .export.audio_fusion import _fade_edges
+        sr = 48000
+        wave = _fade_edges(storage.read_take(ref, streams=('locked_pcm',))[0]['locked_pcm'], sr)
+    else:
+        decoded = decode_continuous_audio(audio_vae, audio, timeline.frames - tail,
+            start_frame=timeline.start_frame, trim_start_frames=int(overlap), fade_edges=True)
+        sr = int(decoded['sample_rate'])
+        wave = decoded['waveform']
     ffmpeg = resolve_ffmpeg()
     paths = cached_preview_paths(ref, metadata_mode)
     final = paths['preview']

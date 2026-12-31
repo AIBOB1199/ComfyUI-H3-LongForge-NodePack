@@ -51,6 +51,37 @@ def describe_usage(request, mapped):
         item, keys = next(active)
         file = item['file']
         follow = item['audio_timing'] == 'follow'
+        locked = item['audio_timing'] == 'lock'
+        bgm = item['audio_timing'] == 'bgm'
+        if locked:
+            if context.get('bundle_enabled') is False:
+                lines.append(f'{file}: inactive — Media disabled or disconnected.')
+                continue
+            if before:
+                lines.append(f'{file}: inactive — Lock track (1:1) is not used by Before.')
+                continue
+            from .core.timeline import audio_latent_boundary
+            lines.append(f'{file}: LOCKED AUDIO (1:1) · frozen in H3 audio latent (noise_mask = 0)')
+            if 'window_start_frame' in timing:
+                start_s = item['trim']['start']
+                f0 = audio_latent_boundary(timing['window_start_frame']) * 800 + sample_boundary(0, start_s, item['offset_frames'])
+                f1 = audio_latent_boundary(timing['window_end_frame']) * 800 + sample_boundary(0, start_s, item['offset_frames'])
+                lines.append(f'  Locked range: {f0 / 32000:.2f}–{f1 / 32000:.2f} s ({f0}–{f1} samples @ 32 kHz).')
+            continue
+        if bgm:
+            if context.get('bundle_enabled') is False:
+                lines.append(f'{file}: inactive — Media disabled or disconnected.')
+                continue
+            if before:
+                lines.append(f'{file}: inactive — Background mix (1:1) is not used by Before.')
+                continue
+            lines.append(f'{file}: BACKGROUND MIX (1:1 · Export only) · clean 48 kHz music mixed with H3 VAE + auto-ducking')
+            if 'window_start_frame' in timing:
+                start_s = item['trim']['start']
+                first = timing['window_start_frame'] + timing.get('context_frames', 0)
+                origin = start_s + item['offset_frames'] / 24
+                lines.append(f"  Music range: {origin + first/24:.3f}–{origin + timing['window_end_frame']/24:.3f} s at 48 kHz.")
+            continue
         if follow and before:
             lines.append(f'{file}: inactive — Follow scenes is not used by Before.')
             continue
@@ -117,7 +148,7 @@ def describe_usage(request, mapped):
             if slot in active_slots else 'inactive — ' + reason)
         lines.append(f'Direct {port}: {state}. Source trim/timing is set by the upstream node.')
     lines.append('Follow uses the generation timeline before export Trim; Before does not shift its source clock.')
-    lines.append('Reference audio conditions H3. Final sound is generated; exact copying depends on the model and is not guaranteed by this check.')
+    lines.append('Reference clip and Follow guide H3. Lock and Background mix use the saved source at AUTO export.')
     return lines
 
 

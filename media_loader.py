@@ -40,8 +40,12 @@ def parse_items(state):
         if item.get('audio_mode', 'paired') not in ('paired', 'off', 'standalone', 'audio_only'):
             raise ValueError('Video audio mode must be paired, off, standalone or audio_only')
         timing = item.get('audio_timing', 'clip')
-        if timing not in ('clip', 'follow') or (timing == 'follow' and item['kind'] not in ('audio', 'video')):
+        if timing not in ('clip', 'follow', 'lock', 'bgm'):
+            raise ValueError('Audio use must be clip, follow, lock or bgm')
+        if timing == 'follow' and item['kind'] not in ('audio', 'video'):
             raise ValueError('Follow scenes is supported for audio and video files')
+        if timing in ('lock', 'bgm') and item['kind'] != 'audio':
+            raise ValueError('Lock track (1:1) and Background mix (1:1) are supported for audio files')
         offset_frames = item.get('offset_frames', 0)
         if isinstance(offset_frames, bool) or not isinstance(offset_frames, int) or offset_frames < 0:
             raise ValueError('Follow scenes frame offset must be a non-negative integer')
@@ -55,10 +59,12 @@ def parse_items(state):
         from .reference_roles import normalized_role
         active.append(dict(item, **normalized_role(item), trim={'start': start, 'end': end}, max_edge=edge, audio_timing=timing, offset_frames=offset_frames))
     for kind, limit in [('picture', 9), ('video', 3), ('audio', 3)]:
-        count = sum((i['kind'] == kind and not (kind == 'video' and i.get('audio_mode') == 'audio_only')) or
+        count = sum((i['kind'] == kind and i['audio_timing'] not in ('lock', 'bgm') and not (kind == 'video' and i.get('audio_mode') == 'audio_only')) or
                     (kind == 'audio' and i['kind'] == 'video' and i.get('audio_mode') in ('standalone', 'audio_only')) for i in active)
         if count > limit:
             raise ValueError(f'H3 accepts at most {limit} enabled {kind} references; received {count}')
+    if sum(1 for i in active if i.get('audio_timing') in ('lock', 'bgm')) > 1:
+        raise ValueError('At most one enabled audio file can use Lock track (1:1) or Background mix (1:1).')
     return active
 
 
@@ -118,6 +124,12 @@ def _bundle_layout(state, allow_audio):
                     follow_slots.add(len(bundle['audios']))
                 bundle['audios'].append(True)
         else:
+            if item['audio_timing'] == 'lock':
+                row.append('_locked_audio')
+                continue
+            if item['audio_timing'] == 'bgm':
+                row.append('_bgm_audio')
+                continue
             row.append('audio' + str(len(bundle['audios']) + 1))
             if follows:
                 follow_slots.add(len(bundle['audios']))
@@ -129,7 +141,15 @@ def media_labels(state, allow_audio=True):
     from .references import prepare_media, reference_slots
     bundle, _, rows = _bundle_layout(state, allow_audio)
     slots = reference_slots(prepare_media({'reference_bundle': bundle, 'use_reference_audio': allow_audio}, validate_audio=False))
-    return [[slots[key] for key in row if key in slots] for row in rows]
+    special = {
+        '_locked_audio': 'LOCKED AUDIO (1:1)',
+        '_bgm_audio': 'BACKGROUND MIX (1:1 · Export only)',
+    }
+    return [
+        [special[key] if key in special else slots[key]
+         for key in row if key in special or key in slots]
+        for row in rows
+    ]
 
 
 def marker_counts(context, scene_index, pipeline, allow_audio, with_slots=False, before=False):
@@ -391,7 +411,13 @@ def load_bundle(state):
             if item['kind'] == 'picture':
                 result['pictures'].append(load_picture(path))
             elif item['kind'] == 'audio':
-                if item['audio_timing'] == 'follow':
+                if item['audio_timing'] == 'lock':
+                    from .audio_timeline import descriptor
+                    result['locked_audio'] = descriptor(item, path)
+                elif item['audio_timing'] == 'bgm':
+                    from .audio_timeline import descriptor
+                    result['bgm_audio'] = descriptor(item, path)
+                elif item['audio_timing'] == 'follow':
                     from .audio_timeline import descriptor
                     result['audios'].append(descriptor(item, path))
                 else:

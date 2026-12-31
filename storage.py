@@ -160,9 +160,15 @@ def _validate_take_header(handle, meta, path):
         if type(meta.get('preserve_audio', True)) is not bool:
             raise ValueError('Invalid preserve_audio flag')
         keys = set(handle.keys())
-        if not {'video', 'audio'}.issubset(keys) or keys - {'video', 'audio', 'delivery_video'}:
+        if not {'video', 'audio'}.issubset(keys) or keys - {'video', 'audio', 'delivery_video', 'locked_pcm'}:
             raise ValueError('Take must contain base video/audio and optional HQ delivery video')
         shapes = {key: tuple(handle.get_slice(key).get_shape()) for key in keys}
+        mode = meta.get('source_sound')
+        if mode not in (None, 'lock', 'bgm') or ('locked_pcm' in keys) != (mode is not None):
+            raise ValueError('Missing or inconsistent saved soundtrack')
+        if mode and (shapes['locked_pcm'] != (1, 2, (timeline.frames-context)*2000)
+                     or handle.get_slice('locked_pcm').get_dtype() != 'F32'):
+            raise ValueError('Invalid saved soundtrack length or type')
         video, audio = shapes['video'], shapes['audio']
         if len(video) != 5 or video[0] != 1 or video[1] != 24 or min(video) < 1:
             raise ValueError('Invalid base video shape')
@@ -357,7 +363,7 @@ def read_take(reference, streams=("video", "audio")):
         if meta.get("schema") != SCHEMA:
             raise ValueError("Unsupported scene format. LongForge reads longforge.native.take.v1; other legacy project formats require separate conversion.")
         keys = set(f.keys())
-        if not {"video", "audio"}.issubset(keys) or keys - {"video", "audio", "delivery_video"}:
+        if not {"video", "audio"}.issubset(keys) or keys - {"video", "audio", "delivery_video", "locked_pcm"}:
             raise ValueError("Take must contain base video/audio and may contain one HQ delivery video")
         missing = set(streams) - keys
         if missing:
@@ -512,7 +518,7 @@ def load_latent_tail(reference, video_frames, audio_frames=0, *, drop_frames=0):
     audio_skip = audio_steps_for_window(end_frame, timeline["end_frame"]) if drop_frames else 0
     with open_take(path) as handle:
         keys = set(handle.keys())
-        if not {"video", "audio"}.issubset(keys) or keys - {"video", "audio", "delivery_video"}:
+        if not {"video", "audio"}.issubset(keys) or keys - {"video", "audio", "delivery_video", "locked_pcm"}:
             raise ValueError("Take must contain base video/audio and may contain one HQ delivery video")
         def _tail(name, time_axis, steps, skip):
             try:
@@ -717,6 +723,12 @@ def save_take(latent, project_name, label, provenance=None, before=None):
         meta["video_handover"] = dict(handover)
     from .runtime.last_frame import is_last_frame
     is_last_frame(meta)
+    pcm = latent.get('locked_pcm')
+    if pcm is not None:
+        if (latent.get('source_sound') not in ('lock', 'bgm') or pcm.shape != (1, 2, (timeline.frames-context)*2000)
+                or pcm.dtype != torch.float32 or not torch.isfinite(pcm).all()):
+            raise ValueError('Invalid scene soundtrack')
+        meta['source_sound'] = latent['source_sound']
     # Serialize metadata before creating the staging file, catching invalid JSON.
     serialized = _json(meta)
     fd, temp = tempfile.mkstemp(prefix=".pending-", dir=take_dir)
@@ -727,6 +739,8 @@ def save_take(latent, project_name, label, provenance=None, before=None):
                    "audio": audio.detach().cpu().contiguous().clone()}
         if delivery is not None:
             tensors["delivery_video"] = delivery.detach().cpu().contiguous().clone()
+        if pcm is not None:
+            tensors['locked_pcm'] = pcm.detach().cpu().contiguous().clone()
         save_file(tensors, temp, metadata={"longforge": serialized})
         with open(temp, "r+b") as f:
             os.fsync(f.fileno())
@@ -810,3 +824,12 @@ def chain(reference):
                 raise ValueError("Invalid continuation timeline in saved chain")
         previous = t
     return result
+
+
+def copy_locked_pcm(ref, meta, latent):
+    if meta.get('source_sound'):
+        from .core.timeline import H3Timeline
+        timeline = H3Timeline.from_dict(latent[LATENT_TIMELINE_KEY])
+        n = (timeline.frames - int(latent.get(CONTEXT_KEY, 0))) * 2000
+        latent['locked_pcm'] = read_take(ref, streams=('locked_pcm',))[0]['locked_pcm'][..., :n].contiguous()
+        latent['source_sound'] = meta['source_sound']

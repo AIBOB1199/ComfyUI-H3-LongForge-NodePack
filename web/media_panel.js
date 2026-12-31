@@ -82,12 +82,15 @@ export function setupMediaLoader(node, app, api) {
     const activeCounts = (values = items) => {
         const counts = {picture:0, video:0, audio:0};
         for (const item of values) if (item.enabled !== false) {
+            if (["lock","bgm"].includes(item.audio_timing)) continue;
             if (Object.hasOwn(counts, item.kind) && !(item.kind === "video" && item.audio_mode === "audio_only")) counts[item.kind]++;
             if (item.kind === "video" && ["standalone","audio_only"].includes(item.audio_mode)) counts.audio++;
         }
         return counts;
     };
     const limitError = (values = items) => {
+        if (values.filter(i => i.enabled !== false && ["lock","bgm"].includes(i.audio_timing)).length > 1)
+            return "Choose only one enabled Lock track or Background mix.";
         const counts = activeCounts(values);
         if (counts.picture > 9) return "H3 accepts at most 9 enabled image references.";
         if (counts.video > 3) return "H3 accepts at most 3 enabled video references.";
@@ -335,20 +338,34 @@ export function setupMediaLoader(node, app, api) {
                 if (item.kind === "audio") {
                     const timingLabel = el("label", "lf-audio-timing", "Audio use");
                     const timing = el("select"); timing.title = uiText("Audio use");
-                    for (const [value,text] of [["clip","Reference clip"],["follow","Follow scenes · REF2VA"]]) {
+                    for (const [value,text] of [["clip","Reference clip"],["follow","Follow scenes · REF2VA"],["lock","Lock track (1:1) · Freeze audio"],["bgm","Background mix (1:1) · Export only"]]) {
                         const option = el("option", "", text); option.value = value; timing.append(option);
                     }
                     timing.value = item.audio_timing || "clip";
-                    timing.onchange = () => { item.audio_timing = timing.value; save(); render(); };
+                    timing.onchange = () => {
+                        const old = item.audio_timing || "clip";
+                        item.audio_timing = timing.value;
+                        const error = limitError();
+                        if (error) {
+                            timing.value = item.audio_timing = old;
+                            status.textContent = uiText(error);
+                            return;
+                        }
+                        save(); render();
+                    };
                     timingLabel.append(timing); controls.append(timingLabel);
-                    if (item.audio_timing === "follow") {
+                    if (item.audio_timing === "follow" || item.audio_timing === "lock" || item.audio_timing === "bgm") {
                         const offsetLabel = el("label", "", "Extra offset · frames");
                         const offset = el("input"); offset.type = "number"; offset.min = "0"; offset.step = "1"; offset.value = item.offset_frames || 0;
                         offset.setAttribute("aria-label", uiText("Extra audio offset in frames"));
                         offset.onchange = () => { item.offset_frames = Math.max(0,Math.round(Number(offset.value)||0)); offset.value=item.offset_frames; save(); };
                         offsetLabel.append(offset); controls.append(offsetLabel);
-                        const hint = el("div", "lf-track-hint", "Follows the saved film position. With Preserve audio overlap on, only the new audio range is supplied; the saved prefix carries the overlap. Applies to every scene from Scene 1; Before scenes do not use it. End = 0 uses the remaining track; a short tail becomes silence. H3 generates the final sound.");
-                        controls.append(hint);
+                        const hintText = item.audio_timing === "lock"
+                            ? "REF2VA · HARD · Sound Release off · Hourglass bypass. Conditions H3 with fixed audio. AUTO exports the saved 48 kHz track from Scene 1. Lip sync depends on the model."
+                            : item.audio_timing === "bgm"
+                            ? "REF2VA. AUTO mixes the saved track under generated audio on export only. Loud foreground sounds lower the music level."
+                            : "Follows the saved film position. With Preserve audio overlap on, only the new audio range is supplied; the saved prefix carries the overlap. Applies to every scene from Scene 1; Before scenes do not use it. End = 0 uses the remaining track; a short tail becomes silence. H3 generates the final sound.";
+                        controls.append(el("div", "lf-track-hint", hintText));
                     }
                 }
                 card.append(controls);
@@ -364,7 +381,7 @@ export function setupMediaLoader(node, app, api) {
         items.forEach((item,index) => {
             const {label,player,filename,up,down} = views.get(item);
             const lane = item.kind === 'video' && item.audio_mode === 'audio_only' ? 'audio' : item.kind;
-            const n = item.enabled !== false ? ++numbering[lane] : 'off';
+            const n = item.enabled === false ? 'off' : ['lock','bgm'].includes(item.audio_timing) ? item.audio_timing : ++numbering[lane];
             label.textContent = uiText(`Bundle ${lane} input ${n} · ${filename}`);
             label.title = filename;
             if (item.kind === 'picture') player.alt = label.textContent;

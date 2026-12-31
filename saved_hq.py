@@ -268,6 +268,7 @@ def run(job, settings, *, runner, clip=None, refiner_model=None, video_vae=None,
                     context_frames=int(meta.get('context_frames', 0)) if whole and not is_before else 0,
                     video_vae=video_vae, scene_video=scene_video, media=scene_media, pinned_tail=pinned_tail)
             mm.throw_exception_if_processing_interrupted()
+            storage.copy_locked_pcm(source_ref, meta, latent)
             latent[storage.DELIVERY_VIDEO_KEY] = delivery
             record.update(hq=scene_hq, hq_report=detail,
                           hq_source={'file':source_ref['file'],'sha256':source_ref['sha256']})

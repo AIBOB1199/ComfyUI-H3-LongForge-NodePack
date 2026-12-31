@@ -114,6 +114,8 @@ def _graph_signature(prompt, render_id, *, include_before=False, include_retake=
             if not include_before:
                 for skip in ('before_data', 'before_scene'):
                     values.pop(skip, None)
+        if node.get('class_type') == 'LongForgeHQFinish':
+            values = {k: v for k, v in values.items() if not k.startswith('film_')}
         if node.get('class_type') == 'LongForgeVideoSettings':
             _omit_disabled_seam_options(values)
         selected[key] = dict(class_type=node.get('class_type'), inputs=values)
@@ -133,6 +135,8 @@ def _omit_disabled_seam_options(video):
 def signature(job, args, *, include_before=False, include_retake=False):
     fields = ('video', 'settings', 'hq_settings', 'refmods')
     values = {key: args.get(key) for key in fields}
+    if isinstance(values['hq_settings'], dict):
+        values['hq_settings'] = {k: v for k, v in values['hq_settings'].items() if not k.startswith('film_')}
     if isinstance(values['video'], dict):
         values['video'] = dict(values['video'])
         _omit_disabled_seam_options(values['video'])
@@ -470,6 +474,9 @@ class RunReport:
         if result.get('export_file'):
             self.data.update(export_file=result['export_file'], export_seconds=export_seconds or 0)
             self.data['export_profile'] = (result.get('qa') or {}).get('profile')
+            if result.get('upscaled_file'):
+                self.data.update(original_export_file=result['original_export_file'],
+                                 film_upscale=result['film_upscale'])
         self.data['attempts'][-1].update(finished_at=now(), seconds=time.perf_counter() - self.clock, status=status)
         self.flush()
         self.pending_path.unlink(missing_ok=True)
