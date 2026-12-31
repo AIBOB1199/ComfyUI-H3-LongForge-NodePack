@@ -181,10 +181,58 @@ def iter_video_chunks(takes, video_vae, repair_video=False, reports=None, status
         raise ValueError(f'Video assembly emitted {emitted} frames instead of {expected}')
 
 
-def prepare_audio(takes, audio_vae, repair_audio=True, fade_edges=True):
+
+def _saved_sound(takes, mode, total, base=None):
+    # 2000 samples per frame at 48 kHz. Overlap belongs to the parent.
+    wave = torch.zeros((1, 2, total * 2000)) if base is None else base
+    start = 0
+    for ref, meta in takes:
+        end = int(meta['timeline']['end_frame']) * 2000
+        if meta.get('source_sound') == mode:
+            block = storage.read_take(ref, streams=('locked_pcm',))[0]['locked_pcm']
+            if block.shape != (1, 2, end-start) or not torch.isfinite(block).all():
+                raise ValueError('Saved soundtrack does not match the scene')
+            wave[..., start:end] = block
+        start = end
+    return wave
+
+
+def _convert_rate(wave, src, dst, n):
+    if src == dst:
+        return wave
+    import av
+    import numpy as np
+    frame = av.AudioFrame.from_ndarray(wave[0].detach().cpu().float().contiguous().numpy(),
+                                      format='fltp', layout='stereo')
+    frame.sample_rate = src
+    converter = av.AudioResampler(format='fltp', layout='stereo', rate=dst)
+    parts = converter.resample(frame) + converter.resample(None)
+    result = torch.from_numpy(np.concatenate([f.to_ndarray() for f in parts], axis=-1))[None]
+    delta = n - result.shape[-1]
+    if abs(delta) > 2:
+        raise ValueError('Audio conversion changed the film length')
+    return torch.nn.functional.pad(result, (0, delta))
+
+
+def _decode_master(takes, vae, latent, frames, locked, fades=False):
+    if not locked:
+        return decode_continuous_audio(vae, latent, frames, fade_edges=bool(fades))
+    base = None
+    if not all(m.get('source_sound') == 'lock' for _, m in takes):
+        decoded = decode_continuous_audio(vae, latent, frames, fade_edges=False)
+        base = _convert_rate(decoded['waveform'], int(decoded['sample_rate']), 48000, frames*2000)
+    wave = _saved_sound(takes, 'lock', frames, base)
+    if fades:
+        from .audio_fusion import _fade_edges
+        wave = _fade_edges(wave, 48000)
+    return dict(waveform=wave, sample_rate=48000)
+
+
+def prepare_audio(takes, audio_vae, repair_audio=True, fade_edges=True, locked=None):
     latent, checks = assemble_audio(takes)
-    audio = decode_continuous_audio(audio_vae, latent, int(takes[-1][1]['timeline']['end_frame']),
-                                    fade_edges=bool(fade_edges))
+    if locked is None:
+        locked = any(m.get('source_sound') == 'lock' for _, m in takes)
+    audio = _decode_master(takes, audio_vae, latent, int(takes[-1][1]['timeline']['end_frame']), locked, fade_edges)
     waveform, seams = apply_audio_fusion(audio['waveform'], audio['sample_rate'],
         [m['timeline']['end_frame'] for _, m in takes[:-1]],
         AUDIO_AUTO_V2 if repair_audio else AUDIO_LATENT_ONLY)
@@ -281,9 +329,27 @@ def export_chain(take, video_vae, audio_vae, repair_audio=True, repair_video=Fal
     film_fades = fade_edges
     if before_plan:
         fade_edges = False  # The film starts with Before N: fade the combined audio once below.
+    master = profile['audio_master']
+    modes = {m.get('source_sound') for _, m in takes}
+    if master == 'ORIGINAL TRACK' and 'lock' not in modes:
+        raise ValueError('No saved Lock track in this film. Use AUTO or VAE.')
+    if master == 'MIX (BGM + VAE)' and 'bgm' not in modes:
+        raise ValueError('No saved Background mix in this film. Use AUTO or VAE.')
+    used_original_track = 'lock' in modes and master != 'VAE'
+    mix = 'bgm' in modes and master in ('AUTO', 'MIX (BGM + VAE)')
+    bgm_sr = 48000
+    bgm_wave = None
+    if mix:
+        bgm_wave = _saved_sound(takes, 'bgm', total_frames)
+        if trim_plan:
+            bgm_wave, _ = export_trim.audio(bgm_wave, bgm_sr, trim_plan['ranges'])
+        elif leading:
+            bgm_wave = bgm_wave[..., leading * 2000:]
+    if used_original_track:
+        repair_audio = False
     if trim_plan:
         latent_audio, audio_checks = assemble_audio(takes)
-        decoded = decode_continuous_audio(audio_vae, latent_audio, total_frames)
+        decoded = _decode_master(takes, audio_vae, latent_audio, total_frames, used_original_track)
         del latent_audio
         sr = int(decoded['sample_rate'])
         raw_waveform, corrections = export_trim.audio(decoded['waveform'], sr, trim_plan['ranges'])
@@ -300,7 +366,7 @@ def export_chain(take, video_vae, audio_vae, repair_audio=True, repair_video=Fal
         trim_plan = dict(trim_plan, audio_sample_corrections=corrections)
         total_frames = trim_plan['total_frames']
     else:
-        waveform, sr, audio_checks, audio_seams, raw_waveform = prepare_audio(takes, audio_vae, repair_audio, fade_edges)
+        waveform, sr, audio_checks, audio_seams, raw_waveform = prepare_audio(takes, audio_vae, repair_audio, fade_edges, used_original_track)
     if not diagnostic_wavs:
         raw_waveform = None
     if leading and not trim_plan:
@@ -327,6 +393,9 @@ def export_chain(take, video_vae, audio_vae, repair_audio=True, repair_video=Fal
     if before_plan:
         if status: status('Decoding Before scene audio', None)
         before_wave, before_sr, layout = before_scenes.audio_part(before_plan, audio_vae)
+        if used_original_track and before_sr != sr:
+            before_wave = _convert_rate(before_wave, before_sr, sr, round(before_wave.shape[-1]*sr/before_sr))
+            before_sr = sr
         if before_sr != sr:
             raise ValueError('Before and film audio use different sample rates')
         forward_frames = total_frames
@@ -337,6 +406,11 @@ def export_chain(take, video_vae, audio_vae, repair_audio=True, repair_video=Fal
                                                                 forward_frames, repair_audio)
         del before_wave
         total_frames = forward_frames + before_plan['frames']
+        if bgm_wave is not None:
+            lead_bgm = pcm_boundary(before_plan['frames'], bgm_sr)
+            if lead_bgm > 0:
+                pad_sil = torch.zeros((bgm_wave.shape[0], bgm_wave.shape[1], lead_bgm), dtype=bgm_wave.dtype)
+                bgm_wave = torch.cat([pad_sil, bgm_wave], dim=-1)
         if film_fades:
             from .audio_fusion import _fade_edges
             waveform = _fade_edges(waveform, sr)
@@ -345,6 +419,8 @@ def export_chain(take, video_vae, audio_vae, repair_audio=True, repair_video=Fal
             raise ValueError('Loop source duration disagrees with the export timeline')
         loop_audio_details = {}
         waveform = export_loop.audio(waveform, sr, loop_plan, loop_audio_details)
+        if bgm_wave is not None:
+            bgm_wave = export_loop.audio(bgm_wave, bgm_sr, loop_plan)
         if raw_waveform is not None:
             raw_waveform = export_loop.audio(raw_waveform, sr, loop_plan)
         total_frames = loop_plan['output_frames']
@@ -368,6 +444,11 @@ def export_chain(take, video_vae, audio_vae, repair_audio=True, repair_video=Fal
             qa['retakes'] = edits
     if trim_plan:
         qa['export_trim'] = trim_plan
+    if used_original_track or mix:
+        qa['audio_master'] = dict(mode='LOCK + BGM' if mix and used_original_track else
+                                  'BACKGROUND MIX' if mix else 'ORIGINAL TRACK', sample_rate=48000)
+    if not used_original_track and profile['audio_mastering'] != 'OFF':
+        qa['audio_mastering'] = profile['audio_mastering']
     if before_plan:
         qa['before'] = {'scenes': before_plan['scenes'], 'frames': before_plan['frames'],
                         'continuous': before_plan['continuous'],
@@ -398,6 +479,22 @@ def export_chain(take, video_vae, audio_vae, repair_audio=True, repair_video=Fal
         if diagnostic_wavs:
             _write_lossless_wav(ffmpeg, temp / 'audio.f32', temp / 'before_aac.wav',
                                 sr, channels, samples)
+        audio_path = temp / 'audio.f32'
+        if bgm_wave is not None:
+            from .profiles import render_background
+            wanted = pcm_boundary(total_frames, bgm_sr)
+            if bgm_wave.shape[-1] != wanted:
+                raise ValueError('Music length does not match the film')
+            bgm_path = temp / 'bgm.f32'
+            bgm_channels, _, _ = _write_audio_f32(bgm_path, bgm_wave)
+            del bgm_wave
+            if bgm_channels != 2:
+                raise ValueError('Background mix requires stereo source audio')
+            output = temp / 'mixed.f32'
+            render_background(ffmpeg, audio_path, sr, channels, bgm_path, wanted,
+                              qa.get('audio_mastering', 'OFF'), output)
+            audio_path, sr, channels = output, bgm_sr, 2
+            qa['audio_master']['mixed_samples'] = wanted
         chunks = _film_chunks(takes, video_vae, repair_video, qa['video_seams'], status, trim_plan, leading, before_plan,
                               qa['before']['video_seams'] if before_plan else None)
         if color_recipe is not None:
@@ -436,8 +533,9 @@ def export_chain(take, video_vae, audio_vae, repair_audio=True, repair_video=Fal
             recovery.write_tags(metadata_path, tags)
         staged_video = temp / ('film.' + profile['container'].lower())
         command = profile_command(ffmpeg, width, height, export_frames, sr, channels,
-                                  temp / "audio.f32", staged_video, encoding_speed, crf,
+                                  audio_path, staged_video, encoding_speed, crf,
                                   profile, encoder, metadata_path,
+                                  apply_mastering=not (used_original_track or mix),
                                   **({'fps':fps, 'hdr_transfer':hdr_transfer, 'wide_rgb':wide_rgb} if rtx_plan else {}))
         emitted, proc = 0, None
         # File-backed stderr cannot deadlock behind an undrained pipe during a long render.
