@@ -21,7 +21,7 @@ export function parsePreset(text){
         if(!value||typeof value!=='object'||!['picture','video','audio'].includes(value.kind)||typeof value.file!=='string'||!value.file||value.file.length>1024||value.file.includes('..')||value.file.startsWith('/')||value.file.includes('\\')||value.file.includes(':'))throw Error('Preset contains an invalid relative media path or type.');
         if(value.enabled!==undefined&&typeof value.enabled!=='boolean')throw Error('Preset enabled flags must be true or false.');
         const row={kind:value.kind,file:value.file,enabled:value.enabled!==false,audio_mode:value.audio_mode||'paired',audio_timing:value.audio_timing||'clip',offset_frames:value.offset_frames??0,max_edge:value.max_edge??0};
-        if(!['paired','off','standalone','audio_only'].includes(row.audio_mode)||!['clip','follow'].includes(row.audio_timing)||row.audio_timing==='follow'&&row.kind!=='audio')throw Error('Preset contains invalid audio settings.');
+        if(!['paired','off','standalone','audio_only'].includes(row.audio_mode)||!['clip','follow','lock','bgm'].includes(row.audio_timing)||(['lock','bgm'].includes(row.audio_timing)&&row.kind!=='audio')||(row.audio_timing==='follow'&&!['audio','video'].includes(row.kind)))throw Error('Preset contains invalid audio settings.');
         for(const key of ['offset_frames','max_edge'])if(!Number.isInteger(row[key])||row[key]<0)throw Error('Preset contains invalid numeric settings.');
         row.trim={start:Number(value.trim?.start||0),end:Number(value.trim?.end||0)};
         if(!Object.values(row.trim).every(n=>Number.isFinite(n)&&n>=0)||row.trim.end&&row.trim.end<=row.trim.start)throw Error('Preset contains an invalid trim.');
@@ -58,7 +58,7 @@ export function trimViewer(item,url,changed){
     const apply=el('button','lf-primary','Apply trim');apply.onclick=()=>{
         const start=Number(inputs.start.value),end=Number(inputs.end.value);
         if(![start,end].every(n=>Number.isFinite(n)&&n>=0)||end&&end<=start||Number.isFinite(media.duration)&&(start>=media.duration||end>media.duration+.02)){status.textContent=uiText('Start must precede End and stay inside the file. End = 0 uses the rest.');return;}
-        if((end||(Number.isFinite(media.duration)?media.duration:0))-start>15.1&&item.audio_timing!=='follow'){status.textContent=uiText('H3 reference clips are limited to about 15 seconds. Shorten the selection.');return;}
+        if((end||(Number.isFinite(media.duration)?media.duration:0))-start>15.1&&item.audio_timing!=='follow'&&!['lock','bgm'].includes(item.audio_timing)){status.textContent=uiText('H3 reference clips are limited to about 15 seconds. Shorten the selection.');return;}
         item.trim={start,end};changed();view.dispose();
     };
     view.dialog.append(controls,range,status,play,apply);return view;

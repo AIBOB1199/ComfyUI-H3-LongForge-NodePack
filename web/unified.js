@@ -381,8 +381,9 @@ function message(text) {
     app.extensionManager?.toast?.add({ severity: "info", summary: "LongForge", detail: text, life: 6500 });
 }
 const SAMPLING_FIELDS = ["steps", "sampler", "scheduler", "denoise", "cfg", "seed", "increment_seed", "shift_video", "shift_audio"];
+const FILM_DEFAULTS = {"film_method": "OFF", "film_network": "3D", "film_mp": 2.0, "film_denoise": 0.8, "film_steps": "2", "film_start": 0.6, "film_faces": "off", "film_sharpness": 1, "film_quality": "max", "film_seed": 42, "film_tile_tokens": 0, "film_sampler": "euler", "film_attention": "sparse", "film_join": "stepped", "film_chunking": true, "film_tiling": true, "film_codec": "auto", "film_rate": "source", "film_interpolate": "off", "film_cache": false, "film_style": "", "film_live_ic": false, "film_dit": "AUTO", "film_upscaler": "AUTO", "film_lora": "AUTO"};
 const HQ_FIELDS = ["mode", "model_name", "scale", "target_width", "target_height", "precision", "temporal_chunking",
-    "refine_steps", "refine_denoise", "refine_sampler", "refine_scheduler", "refine_cfg", "refine_memory", "tile_size", "refine_chunk_tokens", "memory_budget_mb", "reencode_endpoints", "target_megapixels", "refine_audio"];
+    "refine_steps", "refine_denoise", "refine_sampler", "refine_scheduler", "refine_cfg", "refine_memory", "tile_size", "refine_chunk_tokens", "memory_budget_mb", "reencode_endpoints", "target_megapixels", "refine_audio", ...Object.keys(FILM_DEFAULTS)];
 const STUDIO_FIELDS = ['enabled','name','kind','mode','max_edge','max_frames','max_seconds','pool_size','latent_frames',
     'max_total_tokens','description','operation','layout','refinement_steps','background_retention','motion_only',
     'multiplier','budget_policy','resize_basis','subfolder','overwrite','save_layout','concept_type','preset','pool_width',
@@ -539,7 +540,7 @@ function draftMarkers(sceneIndex, sceneCount, pipeline, videoNode, refs = nodes(
             if ((staticOn || item.audio_timing === "follow") && (item.audio_mode ?? 'paired') === 'paired') paired.add(i);
         });
         const standalone = new Set();
-        items.filter(i => i.kind === "audio" || i.kind === "video" && i.audio_mode === "standalone").forEach((item,i) => {
+        items.filter(i => (i.kind === "audio" && !["lock","bgm"].includes(i.audio_timing)) || i.kind === "video" && i.audio_mode === "standalone").forEach((item,i) => {
             if (staticOn || item.audio_timing === "follow") standalone.add(i);
         });
         if (staticOn) for (let i = 0; i < 3; i++) {
@@ -1976,6 +1977,7 @@ function setupEditor(node) {
         }
         context.roles=[];const count={picture:0,video:0,audio:0};
         for(const item of safeParseMediaState(context.media_state).filter(i=>i.enabled!==false)){
+            if(['lock','bgm'].includes(item.audio_timing))continue;
             const kind=item.kind==='video'&&item.audio_mode==='audio_only'?'audio':item.kind;
             const slot=`${kind==='picture'?'image':kind}${++count[kind]}`,marker=context.native_slots[slot];
             if(marker&&!context.overridden_slots.includes(slot))context.roles.push({marker,role:item.role||'Generic',group:item.group||'',label:item.label||'',keep:item.keep||'',drop:item.drop||''});
@@ -2128,6 +2130,7 @@ function setupEditor(node) {
                 }
             const counters={picture:0,video:0,audio:0};
             for(const item of safeParseMediaState(context.media_state).filter(item=>item.enabled!==false)){
+                if(['lock','bgm'].includes(item.audio_timing))continue;
                 const kind=item.kind==='video'&&item.audio_mode==='audio_only'?'audio':item.kind;
                 const slot=`${kind==='picture'?'image':kind}${++counters[kind]}`,marker=context.native_slots[slot];
                 if(marker&&!context.overridden_slots.includes(slot))context.roles.push({marker,role:item.role||'Generic',group:item.group||'',label:item.label||'',keep:item.keep||'',drop:item.drop||''});
@@ -2468,8 +2471,9 @@ app.registerExtension({
                     if(w&&value!==undefined)w.value=value;
                     else if(w&&key==='target_megapixels')w.value=0;
                     else if(w&&key==='refine_audio')w.value='FROZEN';
+                    else if(w&&Object.hasOwn(FILM_DEFAULTS,key))w.value=FILM_DEFAULTS[key];
                 }
-                if(nodeData.name==='LongForgeExportSettings')for(const [key,index,value]of [['loop_mode',6,'OFF'],['loop_seconds',7,1],['loop_audio',8,'CROSSFADE'],['color_drift',9,'OFF'],['color_strength',10,0.5],['color_reference_scene',11,1]]){
+                if(nodeData.name==='LongForgeExportSettings')for(const [key,index,value]of [['loop_mode',6,'OFF'],['loop_seconds',7,1],['loop_audio',8,'CROSSFADE'],['color_drift',9,'OFF'],['color_strength',10,0.5],['color_reference_scene',11,1],['audio_master',12,'AUTO'],['audio_bitrate',13,'192k'],['audio_mastering',14,'OFF']]){
                     const w=widget(this,key);if(w)w.value=info?.widgets_values_named?.[key]??info?.widgets_values?.[index]??value;
                 }
                 this._lfOptionsRefresh?.();return r;};
